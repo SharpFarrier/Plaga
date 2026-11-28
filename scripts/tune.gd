@@ -49,6 +49,9 @@ const DEFAULTS := {
 	"knockback": 5.5,         # m/s a torso hit pushes an infected
 	"down_time": 1.4,         # seconds a shoved infected stays on the ground
 	"mouse_sens": 1.0,        # mouse look multiplier
+	"day_minutes": 16.0,      # real minutes in one full day and night
+	"drain": 1.0,             # hunger/water drain speed (0 = off)
+	"fuel_use": 1.0,          # Rig fuel use multiplier
 }
 
 ## [key, label, min, max, step] for the tuning panel
@@ -82,6 +85,9 @@ const SLIDERS := [
 	["knockback", "Combat: knockback (m/s)", 0.0, 12.0, 0.5],
 	["down_time", "Combat: knocked down (s)", 0.3, 4.0, 0.1],
 	["mouse_sens", "Mouse sensitivity", 0.2, 3.0, 0.05],
+	["day_minutes", "Survival: day length (min)", 4.0, 40.0, 1.0],
+	["drain", "Survival: hunger/water drain", 0.0, 4.0, 0.1],
+	["fuel_use", "Survival: Rig fuel use", 0.0, 4.0, 0.1],
 	["cam_distance", "Camera distance", 3.0, 10.0, 0.1],
 	["cam_height", "Camera height", 0.8, 4.0, 0.05],
 ]

@@ -8,7 +8,8 @@ Survival on foot and behind the wheel in a world emptied by the infected. Solo, 
 | 1 | The car in Godot (physics, chase camera, tuning, test arena) | done |
 | 2 | On foot meets the car (first person, get in/out, melee, noise, 3 infected types, a town block) | done |
 | 2.1 | Combat feel (instant swings, hit-stop, shake, sound, reactions, knock-downs and stomps) | done |
-| 3 | One full day (base, nearby run, storage, death, hunger and water) | next |
+| 3a | Items and storage (pockets, backpack, Rig), searching, hunger, water, dirty water, fuel, death drops your pockets | done |
+| 3b | The day: safe house, boiling water, sleeping, day and night, saving | next |
 | 4 | The Rig at risk (stash, theft, raider camp) | |
 
 ## Layout
@@ -22,6 +23,11 @@ Survival on foot and behind the wheel in a world emptied by the infected. Solo, 
 - `tests/test_runner.tscn` — step 1 driving tests + parity with the browser prototype.
 - `tests/step2_runner.tscn` — step 2 tests: hit zones, aiming, hearing, sight, bottles, grabs, doors and navigation, Rig vs infected, combat feel (click latency, hit-stop, queued clicks, knock-down, stomp), get in/out.
 - `scripts/sfx.gd` — combat sounds synthesised in code (whoosh, thud, crack, grunt, shove, stomp).
+- `scripts/items.gd` — every item in one table (stack size, use time, effect text).
+- `scripts/inventory.gd` — `Inventory`: slots of stacks; add, remove, merge/swap, transfer.
+- `scripts/lootable.gd` — `Lootable`: cupboards, fridges, car boots, shelves, bodies and dropped bags; seeded loot tables.
+- `scripts/inventory_ui.gd` — `InventoryUI`: the inventory screen (pockets, backpack, and whatever you opened).
+- `tests/step3_runner.tscn` — step 3a tests: storage rules, using items, hunger/water timing, sickness, fuel, searching, the Rig's boot, death and bags.
 - `tests/capture.tscn` — renders the real scene at scripted moments and saves screenshots.
 
 ## Controls
@@ -34,7 +40,10 @@ Survival on foot and behind the wheel in a world emptied by the infected. Solo, 
 | Swing pipe | R2 | Left click |
 | Shove | L2 | Right click |
 | Throw bottle | R1 | G |
-| Interact: doors, get in/out of the Rig | Square / X | E or F |
+| Interact: doors, get in/out of the Rig, open the Rig's boot | Square / X | E or F |
+| Search (hold) | Square / X | E or F |
+| Inventory | Share / Back or D-pad up | I |
+| Eat / drink / bandage | D-pad left / right / down | 1 / 2 / 3 |
 | Driving | as step 1 (R2/L2, stick, Cross handbrake, Triangle reset, Circle camera) | as step 1 |
 | Tuning panel | Options / Start | Tab / Esc |
 
@@ -42,5 +51,6 @@ Survival on foot and behind the wheel in a world emptied by the infected. Solo, 
 ```
 godot --headless --path . res://tests/test_runner.tscn --fixed-fps 120
 godot --headless --path . res://tests/step2_runner.tscn --fixed-fps 120
+godot --headless --path . res://tests/step3_runner.tscn --fixed-fps 120
 ```
 On a Mac `godot` is `/Applications/Godot.app/Contents/MacOS/Godot`.

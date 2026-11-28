@@ -1,10 +1,15 @@
 extends Node3D
-## Step 2 test scene: the arena + a town block with infected. You start on foot next
-## to the Rig. Walk, fight, or get in (Square/X or E at the driver's door) and drive.
+## Step 3a scene: the arena + a town block with infected. You start on foot next to
+## the Rig. Search cupboards, cars and bodies, keep fed and watered, keep the Rig fuelled.
+## Die and your pockets drop as a bag where you fell (every bag stays until you pick it up).
 
 const DRIVER_DOOR := Vector3(-1.35, 0.0, -0.3)   # car-local, driver side (left)
 const ENTER_RANGE := 2.2
 const INTERACT_RANGE := 2.6
+const BOOT := Vector3(0.0, 0.0, 2.65)               # car-local, behind the Rig
+const BOOT_RANGE := 1.7
+const LOOT_RANGE := 2.3
+const SEARCH_NOISE_EVERY := 0.7
 
 var car: RaycastVehicle
 var cam: ChaseCamera
@@ -16,6 +21,11 @@ var sun: DirectionalLight3D
 var on_foot := true
 var _engine_noise_t := 0.0
 var _respawn_t := 0.0
+var inv_ui: InventoryUI
+var _ui_closed_frame := -10
+var _search: Lootable = null
+var _search_t := 0.0
+var _search_noise_t := 0.0
 
 func _ready() -> void:
 	_build_environment()
@@ -32,6 +42,7 @@ func _ready() -> void:
 	car.add_to_group("vehicles")
 	# parked at the start, facing the town (Godot cars face -Z)
 	car.transform = Transform3D(Basis.IDENTITY, Vector3(0, 1.0, -15))
+	car.uses_fuel = true
 	add_child(car)
 
 	player = PlayerFP.new()
@@ -39,7 +50,7 @@ func _ready() -> void:
 	player.add_to_group("player")
 	player.transform = Transform3D(Basis.IDENTITY, Vector3(-2.6, 0.05, -14))
 	add_child(player)
-	player.died.connect(func(): _respawn_t = 3.0)
+	player.died.connect(_on_player_died)
 
 	cam = ChaseCamera.new()
 	cam.target = car
@@ -52,6 +63,11 @@ func _ready() -> void:
 	add_child(hud)
 	hud.reset_props_pressed.connect(arena.reset_props)
 	player.damaged.connect(hud.flash_damage)
+	inv_ui = InventoryUI.new()
+	hud.get_child(0).add_child(inv_ui)
+	inv_ui.closed.connect(func():
+		_ui_closed_frame = Engine.get_process_frames()
+		_update_mouse())
 	_set_on_foot(true)
 
 func _build_environment() -> void:
@@ -95,6 +111,7 @@ func _set_on_foot(foot: bool) -> void:
 	player.visible = foot
 	player.process_mode = Node.PROCESS_MODE_INHERIT if foot else Node.PROCESS_MODE_DISABLED
 	player.get_child(0).disabled = not foot   # the capsule
+	car.engine_on = not foot
 	if foot:
 		player.cam.make_current()
 		car.input = {"throttle": 0.0, "brake": 0.0, "steer": 0.0, "handbrake": true}
@@ -106,7 +123,8 @@ func _set_on_foot(foot: bool) -> void:
 func _update_mouse() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if (on_foot and not hud.panel_open()) else Input.MOUSE_MODE_VISIBLE
+	var free := hud.panel_open() or (inv_ui != null and inv_ui.is_open())
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if (on_foot and not free) else Input.MOUSE_MODE_VISIBLE
 
 ## Get in: player within reach of the driver's door.
 func near_driver_door() -> bool:
@@ -137,6 +155,46 @@ func exit_car() -> bool:
 			return true
 	return false
 
+## Pockets drop as a bag where you died; the backpack and the Rig are untouched.
+func _on_player_died() -> void:
+	_respawn_t = 3.0
+	inv_ui.close()
+	Lootable.drop_bag(self, player.global_position + Vector3(0, 0.02, 0), player.pockets)
+
+## The searchable thing you're looking at and close to, or null.
+func looked_at_loot() -> Lootable:
+	var eye := player.eye_pos()
+	var dir := player.look_dir()
+	var best: Lootable = null
+	var best_dot := 0.72
+	for l in get_tree().get_nodes_in_group("lootable"):
+		var to: Vector3 = l.global_position - eye
+		if to.length() > LOOT_RANGE:
+			continue
+		var d := dir.dot(to.normalized())
+		if d > best_dot:
+			best_dot = d
+			best = l
+	return best
+
+func near_boot() -> bool:
+	var boot: Vector3 = car.global_transform * BOOT
+	var p := player.global_position
+	return Vector2(p.x - boot.x, p.z - boot.z).length() < BOOT_RANGE
+
+func open_loot(l: Lootable) -> void:
+	l.searched = true
+	inv_ui.open(player, l.inv)
+	_update_mouse()
+
+func open_boot() -> void:
+	inv_ui.open(player, car.storage, car)
+	_update_mouse()
+
+func open_inventory() -> void:
+	inv_ui.open(player)
+	_update_mouse()
+
 ## What the player is looking at that can be used (a door), or null.
 func looked_at_door() -> Door:
 	var from := player.eye_pos()
@@ -154,6 +212,10 @@ func _physics_process(dt: float) -> void:
 		if hud.panel_open():
 			inp.look = Vector2.ZERO
 			inp.attack = false
+		if inv_ui.is_open():
+			# frozen in place while rummaging; the world keeps going
+			inp = {"move": Vector2.ZERO, "look": Vector2.ZERO, "sprint": false, "crouch_pressed": false,
+				"jump": false, "attack": false, "shove": false, "throw": false}
 		player.control(dt, inp)
 	else:
 		car.input = Controls.read_drive(dt)
@@ -161,12 +223,14 @@ func _physics_process(dt: float) -> void:
 		_engine_noise_t -= dt
 		if _engine_noise_t <= 0.0:
 			_engine_noise_t = 0.25
-			NoiseBus.emit(car.global_position, NoiseBus.engine_radius(car.rpm, car.throttle_applied), "engine")
+			if car.fuel > 0.0:
+				NoiseBus.emit(car.global_position, NoiseBus.engine_radius(car.rpm, car.throttle_applied), "engine")
 	if car.jolt_kmh > 20.0:
 		NoiseBus.emit_kind(car.global_position, "crash")
 
 func _process(dt: float) -> void:
-	if Input.is_action_just_pressed("menu"):
+	var just_closed := Engine.get_process_frames() - _ui_closed_frame <= 1
+	if Input.is_action_just_pressed("menu") and not inv_ui.is_open() and not just_closed:
 		hud.toggle_panel()
 		_update_mouse()
 	if Input.is_action_just_pressed("reset_props"):
@@ -175,18 +239,65 @@ func _process(dt: float) -> void:
 		_update_mouse()
 
 	# interaction
+	var was_on_foot := on_foot
 	hud.prompt = ""
-	if on_foot and player.alive:
+	hud.progress = -1.0
+	var searching := false
+	if on_foot and player.alive and not inv_ui.is_open() and not just_closed:
+		if Input.is_action_just_pressed("inventory"):
+			open_inventory()
+		elif Input.is_action_just_pressed("q_food"):
+			player.quick_use("food")
+		elif Input.is_action_just_pressed("q_water"):
+			if not player.quick_use("water"):
+				hud.toast("No clean water. Drink dirty water from the inventory (risky).")
+		elif Input.is_action_just_pressed("q_bandage"):
+			player.quick_use("bandage")
 		var door := looked_at_door()
+		var loot := looked_at_loot() if door == null else null
 		if door:
 			hud.prompt = ("Close door" if door.is_open else "Open door") + "   [ Square / E ]"
 			if Input.is_action_just_pressed("interact"):
 				door.toggle()
+		elif loot:
+			if loot.searched:
+				hud.prompt = "Open %s   [ Square / E ]" % loot.title().to_lower()
+				if Input.is_action_just_pressed("interact"):
+					open_loot(loot)
+			else:
+				hud.prompt = "Search %s   [ hold Square / E ]" % loot.title().to_lower()
+				if Input.is_action_pressed("interact"):
+					searching = true
+					if _search != loot:
+						_search = loot
+						_search_t = 0.0
+						_search_noise_t = 0.0
+					_search_t += dt
+					_search_noise_t -= dt
+					if _search_noise_t <= 0.0:
+						_search_noise_t = SEARCH_NOISE_EVERY
+						player.make_noise("search")
+					hud.progress = _search_t / loot.search_time
+					if _search_t >= loot.search_time:
+						open_loot(loot)
+						searching = false
 		elif near_driver_door():
 			hud.prompt = "Get in the Rig   [ Square / E ]"
 			if Input.is_action_just_pressed("interact"):
 				enter_car()
-	elif not on_foot:
+		elif near_boot():
+			hud.prompt = "Open the Rig's boot   [ Square / E ]"
+			if Input.is_action_just_pressed("interact"):
+				open_boot()
+	if not searching:
+		_search = null
+		_search_t = 0.0
+	if not player.using.is_empty():
+		hud.progress = player.use_progress()
+		hud.progress_label = "Using " + Items.info(player.using.id).name.to_lower()
+	elif searching:
+		hud.progress_label = "Searching"
+	if not was_on_foot:
 		if Input.is_action_just_pressed("interact"):
 			exit_car()
 		if Input.is_action_just_pressed("reset"):

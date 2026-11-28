@@ -34,6 +34,14 @@ var input := {"throttle": 0.0, "brake": 0.0, "steer": 0.0, "handbrake": false}
 var speed := 0.0          # m/s along heading, signed
 var gear := 1             # -1 = reverse
 var rpm := IDLE_RPM
+## Fuel (litres). Only drains when uses_fuel (the game turns it on; tests leave it off)
+## and the engine is running (someone is driving).
+const TANK := 60.0
+var fuel := 35.0
+var uses_fuel := false
+var engine_on := true
+## The Rig's cargo: stays with the Rig wherever it's parked. Your death never touches it.
+var storage := Inventory.new(24, "The Rig")
 var throttle_applied := 0.0
 var braking := false
 var grounded_count := 0
@@ -165,6 +173,11 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 	# ---------------- drive / brake requests ----------------
 	var throttle := clampf(float(input.throttle), 0.0, 1.0)
+	if uses_fuel:
+		if engine_on and fuel > 0.0:
+			fuel = maxf(0.0, fuel - (0.012 + throttle * 0.2) * Tune.g("fuel_use") * dt)
+		if fuel <= 0.0 or not engine_on:
+			throttle = 0.0
 	var brake := clampf(float(input.brake), 0.0, 1.0)
 	var handbrake := bool(input.handbrake)
 	if brake > 0.1 and throttle < 0.05 and v_fwd < 1.0:

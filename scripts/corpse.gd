@@ -1,7 +1,7 @@
 class_name Corpse
 extends RigidBody3D
 ## A dead infected: a physical body that falls, tumbles and can be pushed by the
-## car. Stays in the world (looting comes in step 3). Oldest corpses are removed
+## car, and can be searched for loot. Stays in the world. Oldest corpses are removed
 ## past MAX_CORPSES to keep the frame rate steady.
 
 const MAX_CORPSES := 40
@@ -27,6 +27,10 @@ func _ready() -> void:
 	_part(Vector3(0.26, 0.26, 0.26), Vector3(0, 1.6, 0), sm)
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0, 0.9, 0)
+	var loot := Lootable.new()
+	loot.kind = "body"
+	loot.position = Vector3(0, 0.9, 0)
+	add_child(loot)
 	var all := get_tree().get_nodes_in_group("corpse")
 	if all.size() > MAX_CORPSES:
 		all[0].queue_free()

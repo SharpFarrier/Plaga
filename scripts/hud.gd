@@ -2,8 +2,10 @@ class_name Hud
 extends CanvasLayer
 ## Light-theme HUD.
 ## Driving: speedometer (speed, gear, revs).
-## On foot: crosshair, health bar, bottles, a noise meter (how far your last sound
-## carried), interaction prompt, red flash when hurt, and the death notice.
+## On foot: crosshair, health / hunger / water bars, a noise meter (how far your last
+## sound carried), bottles, interaction prompt, a progress bar for searching and using,
+## markers for bags you dropped, a red flash when hurt, and the death notice.
+## Driving: also a fuel gauge.
 ## Both: info chips, stuck hint, tuning panel (Tab / Options).
 
 signal reset_props_pressed
@@ -12,6 +14,8 @@ var car: RaycastVehicle
 var player: PlayerFP
 var on_foot := true
 var prompt := ""
+var progress := -1.0              # 0..1 shows the progress bar; < 0 hides it
+var progress_label := ""
 
 var _speed: Label
 var _gear: Label
@@ -34,6 +38,18 @@ var _cross: Control
 var _flash: ColorRect
 var _dead: PanelContainer
 var upside_timer := 0.0
+var _hunger: ProgressBar
+var _water: ProgressBar
+var _sick: Label
+var _fuel: ProgressBar
+var _fuel_l: Label
+var _prog_box: PanelContainer
+var _prog: ProgressBar
+var _prog_l: Label
+var _toast: PanelContainer
+var _toast_l: Label
+var _toast_t := 0.0
+var _bags: Control
 var _marker := 0.0
 var _marker_kill := false
 
@@ -61,7 +77,7 @@ func _ready() -> void:
 	chips.position = Vector2(14, 12)
 	chips.add_theme_constant_override("separation", 6)
 	root.add_child(chips)
-	chips.add_child(_chip("PLAGA · Step 2.1", ACCENT))
+	chips.add_child(_chip("PLAGA · Step 3a", ACCENT))
 	_mode = _chip_label(chips, "")
 	_pad = _chip_label(chips, "")
 	_fps = _chip_label(chips, "")
@@ -69,7 +85,7 @@ func _ready() -> void:
 	# speedometer (driving)
 	_dash = _card(Vector2(200, 0))
 	_dash.anchor_left = 1.0; _dash.anchor_right = 1.0; _dash.anchor_top = 1.0; _dash.anchor_bottom = 1.0
-	_dash.offset_left = -218; _dash.offset_right = -18; _dash.offset_top = -96; _dash.offset_bottom = -18
+	_dash.offset_left = -218; _dash.offset_right = -18; _dash.offset_top = -132; _dash.offset_bottom = -18
 	root.add_child(_dash)
 	var v := VBoxContainer.new()
 	_dash.add_child(v)
@@ -87,6 +103,15 @@ func _ready() -> void:
 	row.add_child(_gear)
 	_rpm = _bar(ACCENT, 7200)
 	v.add_child(_rpm)
+	var frow := HBoxContainer.new()
+	v.add_child(frow)
+	var fl := _label("Fuel", 12, MUTED)
+	fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	frow.add_child(fl)
+	_fuel_l = _label("", 12, INK)
+	frow.add_child(_fuel_l)
+	_fuel = _bar(Color(0.86, 0.26, 0.22), 60)
+	v.add_child(_fuel)
 
 	# on-foot widgets
 	_foot = Control.new()
@@ -110,7 +135,7 @@ func _ready() -> void:
 	_foot.add_child(_cross)
 	var stats := _card(Vector2(240, 0))
 	stats.anchor_top = 1.0; stats.anchor_bottom = 1.0
-	stats.offset_left = 18; stats.offset_right = 258; stats.offset_top = -118; stats.offset_bottom = -18
+	stats.offset_left = 18; stats.offset_right = 258; stats.offset_top = -192; stats.offset_bottom = -18
 	_foot.add_child(stats)
 	var sv := VBoxContainer.new()
 	sv.add_theme_constant_override("separation", 6)
@@ -124,6 +149,18 @@ func _ready() -> void:
 	hrow.add_child(_health_l)
 	_health = _bar(Color(0.2, 0.65, 0.4), 100)
 	sv.add_child(_health)
+	var hu := HBoxContainer.new()
+	sv.add_child(hu)
+	var hul := _label("Hunger", 13, MUTED)
+	hul.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hu.add_child(hul)
+	_sick = _label("Sick", 13, DANGER)
+	hu.add_child(_sick)
+	_hunger = _bar(Color(0.9, 0.58, 0.25), 100)
+	sv.add_child(_hunger)
+	sv.add_child(_label("Water", 13, MUTED))
+	_water = _bar(Color(0.27, 0.58, 0.95), 100)
+	sv.add_child(_water)
 	var nrow := HBoxContainer.new()
 	sv.add_child(nrow)
 	var nl := _label("Noise", 13, MUTED)
@@ -141,6 +178,36 @@ func _ready() -> void:
 	_prompt_box.add_child(_prompt)
 	root.add_child(_prompt_box)
 
+	_prog_box = _card(Vector2.ZERO)
+	_prog_box.anchor_left = 0.5; _prog_box.anchor_right = 0.5; _prog_box.anchor_top = 0.69; _prog_box.anchor_bottom = 0.69
+	_prog_box.offset_left = -110; _prog_box.offset_right = 110
+	var pv := VBoxContainer.new()
+	_prog_box.add_child(pv)
+	_prog_l = _label("", 13, MUTED)
+	_prog_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pv.add_child(_prog_l)
+	_prog = _bar(ACCENT, 1.0)
+	_prog.step = 0.0
+	pv.add_child(_prog)
+	root.add_child(_prog_box)
+
+	_toast = _card(Vector2.ZERO)
+	_toast.anchor_left = 0.5; _toast.anchor_right = 0.5; _toast.anchor_top = 0.14; _toast.anchor_bottom = 0.14
+	_toast.offset_left = -230; _toast.offset_right = 230
+	_toast_l = _label("", 14, INK)
+	_toast_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_toast.add_child(_toast_l)
+	_toast.visible = false
+	root.add_child(_toast)
+
+	# markers for bags you dropped when you died
+	_bags = Control.new()
+	_bags.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_bags.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bags.draw.connect(_draw_bags)
+	_foot.add_child(_bags)
+
 	_hint = _card(Vector2.ZERO)
 	_hint.anchor_left = 0.5; _hint.anchor_right = 0.5; _hint.anchor_top = 0.25; _hint.anchor_bottom = 0.25
 	_hint.offset_left = -170; _hint.offset_right = 170
@@ -150,8 +217,8 @@ func _ready() -> void:
 
 	_dead = _card(Vector2.ZERO)
 	_dead.anchor_left = 0.5; _dead.anchor_right = 0.5; _dead.anchor_top = 0.4; _dead.anchor_bottom = 0.4
-	_dead.offset_left = -150; _dead.offset_right = 150
-	var dl := _label("You died. Back at the start in a moment.", 15, DANGER)
+	_dead.offset_left = -190; _dead.offset_right = 190
+	var dl := _label("You died. Your pockets dropped where you fell.\nYour backpack and the Rig are safe.", 15, DANGER)
 	dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_dead.add_child(dl)
 	_dead.visible = false
@@ -159,6 +226,7 @@ func _ready() -> void:
 
 	_build_panel(root)
 	if player:
+		player.got_sick.connect(func(): toast("The water was bad. You feel sick."))
 		player.hit_landed.connect(func(kind):
 			_marker = 1.0 if kind == "kill" else 0.6
 			_marker_kill = kind == "kill")
@@ -291,6 +359,28 @@ func panel_open() -> bool:
 func toggle_panel() -> void:
 	_panel.visible = not _panel.visible
 
+func toast(text: String, seconds := 3.0) -> void:
+	_toast_l.text = text
+	_toast_t = seconds
+
+func _draw_bags() -> void:
+	if player == null or not player.active:
+		return
+	var cam := player.cam
+	var font := ThemeDB.fallback_font
+	for b in get_tree().get_nodes_in_group("bag"):
+		var at: Vector3 = b.global_position + Vector3(0, 0.6, 0)
+		if cam.is_position_behind(at):
+			continue
+		var sp := cam.unproject_position(at)
+		var d := player.global_position.distance_to(b.global_position)
+		var col := Color(0.95, 0.5, 0.15)
+		var pts := PackedVector2Array([sp + Vector2(0, -9), sp + Vector2(7, 0), sp + Vector2(0, 9), sp + Vector2(-7, 0)])
+		_bags.draw_colored_polygon(pts, col)
+		_bags.draw_polyline(pts + PackedVector2Array([pts[0]]), Color.WHITE, 1.5)
+		var txt := "Your bag · %d m" % int(d)
+		_bags.draw_string(font, sp + Vector2(-70, -16), txt, HORIZONTAL_ALIGNMENT_CENTER, 140, 12, INK)
+
 func flash_damage(amount: float) -> void:
 	_flash.color.a = clampf(_flash.color.a + amount / 40.0, 0.0, 0.55)
 
@@ -305,9 +395,18 @@ func _process(dt: float) -> void:
 	_dash.visible = not on_foot
 	_foot.visible = on_foot
 	_prompt_box.visible = prompt != ""
+	_prog_box.visible = progress >= 0.0
+	if progress >= 0.0:
+		_prog.value = clampf(progress, 0.0, 1.0)
+		_prog_l.text = progress_label
+	_toast_t -= rdt
+	_toast.visible = _toast_t > 0.0
 	_prompt.text = prompt
 	if car and not on_foot:
 		_speed.text = str(int(round(absf(car.speed) * 3.6)))
+		_fuel.value = car.fuel
+		_fuel_l.text = ("%.0f L" % car.fuel) if car.fuel > 0.0 else "Empty"
+		_fuel_l.add_theme_color_override("font_color", DANGER if car.fuel < 8.0 else INK)
 		if car.gear == -1:
 			_gear.text = "R"
 		elif absf(car.speed) < 0.5 and car.throttle_applied < 0.05:
@@ -324,5 +423,9 @@ func _process(dt: float) -> void:
 		_health_l.text = str(int(ceil(player.health)))
 		_noise.value = player.noise_level
 		_bottles.text = "Bottles %d" % player.bottles
+		_hunger.value = player.hunger
+		_water.value = player.water
+		_sick.visible = player.sick > 0.0
+		_bags.queue_redraw()
 		_dead.visible = not player.alive
 		_cross.queue_redraw()

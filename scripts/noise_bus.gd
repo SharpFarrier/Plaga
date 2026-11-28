@@ -16,6 +16,7 @@ const RADIUS := {
 	"shove": 5.0,
 	"bottle": 26.0,
 	"door": 7.0,
+	"search": 4.0,
 	"scream": 38.0,
 	"crash": 80.0,
 	# engine: computed from revs, see engine_radius()

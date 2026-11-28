@@ -1,49 +1,64 @@
-PLAGA — STEP 2.1: COMBAT FEEL PASS
-==================================
+PLAGA — STEP 3a: ITEMS, STORAGE, HUNGER, WATER, FUEL
+====================================================
 
-WHAT CHANGED
-Combat was stiff and unresponsive. This pass is about how a click feels.
+WHAT'S NEW
 
-Swinging the pipe
-- The swing starts the instant you click; the pipe connects 0.09 s later.
-- You can swing again every 0.38 s (was 0.6 s).
-- Click during a swing and the next one is queued, so fast clicking chains.
-- Real swing animation: the pipe cocks behind your shoulder, slashes across
-  and follows through. Swings alternate right-to-left and left-to-right.
-- The camera leans into each swing.
+Things to find
+- Search cupboards, a fridge, the two wrecked cars' boots, a shelf on the garage
+  and every dead infected. Look at it and hold Square / E. Searching takes a
+  moment and makes a little noise (4 m). After that it opens instantly.
+- Items: canned food, clean water, dirty water, bandages, fuel cans, glass
+  bottles (to throw) and scrap metal. Each place always holds the same loot.
 
-Every hit
-- A split-second freeze (70 ms on a hit, 140 ms on a kill) so it lands with weight.
-- Screen shake, a camera kick, a dark spray at the impact point.
-- A hit marker around the crosshair (white for a hit, red for a kill).
-- Sounds, made in code: whoosh, thud, a crack on head hits and kills,
-  a grunt from the infected, a shove thump, a stomp.
+Three places to keep things
+- Pockets (4 slots): quick to reach, but they drop where you die.
+- Backpack (12 slots): kept when you die.
+- The Rig (24 slots): stand behind it and press Square / E to open the boot.
+  Your death never touches it.
+- Inventory: Share / Back, D-pad up, or I.
+    Cross / click:          pick up, then put down (merges or swaps)
+    Square / right-click:   use
+    Triangle / Shift-click: send it across (into the cupboard / Rig, or out of it)
+    Circle / I / Esc:       close
+  The world keeps running while it's open, so check around you first.
 
-The infected react
-- Every hit makes it flash and flinch away from the blow.
-- An arm hit drops only that arm.
-- A leg hit makes it stumble, then fall into a crawl.
-- A torso hit knocks it back.
-- A head kill throws the body the way you swung.
+Staying alive
+- Hunger and water bars. On a 16-minute day, water runs out in 12 minutes and
+  hunger in 24. When either is empty you lose health; fed and watered you
+  slowly heal.
+- Quick use: D-pad left / 1 eat, D-pad right / 2 drink clean water,
+  D-pad down / 3 bandage.
+- Eating takes 1.4 s, drinking 1 s, a bandage 2 s. You're slowed, you can't
+  swing, and getting hit stops you (you keep the item).
+- Dirty water fills you up too, but there's a 40% chance it makes you sick for
+  2.5 minutes: slower, twice as thirsty, no healing. Boiling it comes in 3b.
 
-Knock-downs and finishers
-- Shove (right click) now knocks an infected flat on its back for 1.4 s.
-- Click while one is down in front of you and you stomp it dead.
+The Rig needs fuel
+- 35 L at the start, 60 L tank. Burns more on the throttle. Empty = it won't go.
+- A fuel can adds 20 L: open the Rig's boot and use the can there.
+- Fuel gauge on the dashboard.
 
-Tuning (Tab): new "Combat" sliders for swing interval, swing speed, hit
-freeze (hit and kill), shake, knockback and knock-down time, plus mouse
-sensitivity.
+Dying
+- Your pockets drop as a glowing bag where you fell, with a marker on screen.
+  Die again before you get it back and both bags stay. An emptied bag disappears.
+- Your backpack and everything in the Rig are kept.
 
-Tests: 34/34 on-foot (8 new combat tests) and 15/15 driving pass.
+Tuning (Tab): day length, hunger/water drain speed (0 turns it off), Rig fuel use.
+
+Controller change: Share / Back now opens the inventory (reset props is P or the
+button in the tuning panel).
+
+Tests: 32 new, all passing, plus 34/34 on-foot and 15/15 driving.
 
 FILES
-  new       scripts/sfx.gd
-  replaced  scripts/player.gd, scripts/infected.gd, scripts/hud.gd,
-            scripts/tune.gd, scripts/controls.gd, project.godot,
-            tests/step2_runner.gd, README.md, APPLY.txt
+  new       scripts/items.gd, scripts/inventory.gd, scripts/lootable.gd,
+            scripts/inventory_ui.gd, tests/step3_runner.gd, tests/step3_runner.tscn
+  replaced  scripts/player.gd, scripts/main.gd, scripts/hud.gd, scripts/town.gd,
+            scripts/vehicle.gd, scripts/corpse.gd, scripts/controls.gd,
+            scripts/tune.gd, scripts/noise_bus.gd, README.md, APPLY.txt
 
 APPLY (zip in ~/Downloads, repo at ~/plaga)
-cd ~ && rm -rf /tmp/plaga-step2.1 && unzip -o ~/Downloads/plaga-step2.1.zip -d /tmp/plaga-step2.1 && rsync -a --delete --exclude .git --exclude .godot /tmp/plaga-step2.1/ ~/plaga/ && cd ~/plaga && git add -A && git commit -m "Step 2.1: combat feel pass - instant swings, hit-stop, shake, sounds, infected reactions, knock-downs and stomps" && git push
+cd ~ && rm -rf /tmp/plaga-step3a && unzip -o ~/Downloads/plaga-step3a.zip -d /tmp/plaga-step3a && rsync -a --delete --exclude .git --exclude .godot /tmp/plaga-step3a/ ~/plaga/ && cd ~/plaga && git add -A && git commit -m "Step 3a: items and storage (pockets, backpack, Rig), searching, hunger, water, dirty water, fuel, death drops pockets" && git push
 
 RUN THE TESTS (optional)
-cd ~/plaga && /Applications/Godot.app/Contents/MacOS/Godot --headless --path . res://tests/test_runner.tscn --fixed-fps 120 && /Applications/Godot.app/Contents/MacOS/Godot --headless --path . res://tests/step2_runner.tscn --fixed-fps 120
+cd ~/plaga && G=/Applications/Godot.app/Contents/MacOS/Godot && $G --headless --path . res://tests/test_runner.tscn --fixed-fps 120 && $G --headless --path . res://tests/step2_runner.tscn --fixed-fps 120 && $G --headless --path . res://tests/step3_runner.tscn --fixed-fps 120

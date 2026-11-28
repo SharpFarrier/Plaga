@@ -12,6 +12,14 @@ extends CharacterBody3D
 signal died
 signal damaged(amount: float)
 signal hit_landed(kind: String)   # "hit", "limb", "kill"
+signal used_item(id: String)
+signal got_sick
+
+const START_POCKETS := [["bottle", 3], ["water", 1]]
+const START_BACKPACK := [["bottle", 2], ["food", 1], ["bandage", 1]]
+const SICK_TIME := 150.0
+const STARVE_DAMAGE := 0.5        # health per second while hunger or water is empty
+const REGEN := 0.25               # health per second when fed, watered and well
 
 const STAND_H := 1.8
 const CROUCH_H := 1.15
@@ -30,7 +38,6 @@ const SWING_REACH := 2.3
 const SHOVE_COOLDOWN := 0.7
 const SHOVE_REACH := 1.9
 const STOMP_REACH := 2.3
-const MAX_BOTTLES := 5
 const BUFFER_WINDOW := 0.3      # a click this early is remembered for the next swing
 
 # swing timeline (seconds at swing_speed 1.0)
@@ -44,7 +51,17 @@ var health := 100.0
 var alive := true
 var crouching := false
 var sprinting := false
-var bottles := MAX_BOTTLES
+## Throwable bottles you're carrying (pockets + backpack).
+var bottles: int:
+	get: return pockets.count("bottle") + backpack.count("bottle")
+var pockets := Inventory.new(4, "Pockets")
+var backpack := Inventory.new(12, "Backpack")
+var hunger := 100.0
+var water := 100.0
+var sick := 0.0                   # seconds of sickness left
+## What you're using right now: {id, t, total, inv, slot, target}; empty = nothing.
+var using := {}
+var rng := RandomNumberGenerator.new()
 var active := true
 var grabbed_timer := 0.0
 var noise_level := 0.0
@@ -94,6 +111,10 @@ func _ready() -> void:
 	head.add_child(cam)
 	_build_pipe()
 	spawn_xf = global_transform
+	for e in START_POCKETS:
+		pockets.add(e[0], e[1])
+	for e in START_BACKPACK:
+		backpack.add(e[0], e[1])
 
 func look_dir() -> Vector3:
 	return -cam.global_transform.basis.z
@@ -119,6 +140,11 @@ func control(dt: float, inp: Dictionary) -> void:
 	if grabbed_timer > 0.0:
 		speed *= 0.45
 		grabbed_timer -= dt
+	if sick > 0.0:
+		speed *= 0.85
+	if not using.is_empty():
+		speed *= 0.5
+		sprinting = false
 	var wish := Basis(Vector3.UP, rotation.y) * Vector3(inp.move.x, 0, -inp.move.y) * speed
 	var on_floor := is_on_floor()
 	var accel := ACCEL_GROUND if on_floor else ACCEL_AIR
@@ -146,7 +172,10 @@ func control(dt: float, inp: Dictionary) -> void:
 	var eye := EYE_CROUCH if crouching else EYE_STAND
 	head.position.y = lerpf(head.position.y, eye, 1.0 - exp(-dt * 14.0))
 
-	_tick_combat(dt, inp)
+	_tick_survival(dt)
+	_tick_use(dt)
+	if using.is_empty():
+		_tick_combat(dt, inp)
 	noise_level = maxf(0.0, noise_level - dt * 12.0)
 
 func _tick_combat(dt: float, inp: Dictionary) -> void:
@@ -183,6 +212,95 @@ func _start_swing() -> void:
 	_swing_side = -_swing_side
 	_kick.z += deg_to_rad(2.5) * _swing_side    # lean into the swing
 	Sfx.play("whoosh", eye_pos() + look_dir(), -6.0, 1.0 + randf() * 0.1)
+
+# ---------------------------------------------------------------- survival
+## Hunger empties over 1.5 days, water over 0.75 days (twice as fast). Sick: water
+## drains twice as fast again, you're slower and health doesn't come back.
+func _tick_survival(dt: float) -> void:
+	var day := maxf(Tune.g("day_minutes") * 60.0, 1.0)
+	var k := Tune.g("drain") * dt
+	hunger = maxf(0.0, hunger - 100.0 / (1.5 * day) * k)
+	water = maxf(0.0, water - 100.0 / (0.75 * day) * k * (2.0 if sick > 0.0 else 1.0))
+	sick = maxf(0.0, sick - dt)
+	if hunger <= 0.0 or water <= 0.0:
+		_lose_health(STARVE_DAMAGE * dt)
+	elif hunger > 50.0 and water > 50.0 and sick <= 0.0 and health < 100.0:
+		health = minf(100.0, health + REGEN * dt)
+
+func _lose_health(amount: float) -> void:
+	if not alive:
+		return
+	health -= amount
+	if health <= 0.0:
+		health = 0.0
+		alive = false
+		died.emit()
+
+## Start using the item in inv[slot]. `target` is the Rig for a fuel can.
+func start_use(inv: Inventory, slot: int, target: Node = null) -> bool:
+	if not alive or not using.is_empty():
+		return false
+	var s = inv.get_slot(slot)
+	if s == null:
+		return false
+	var total: float = Items.info(s.id).use
+	if total <= 0.0:
+		return false
+	if s.id == "fuel" and target == null:
+		return false
+	using = {"id": s.id, "t": 0.0, "total": total, "inv": inv, "slot": slot, "target": target}
+	return true
+
+## Quick use from pockets first, then the backpack (D-pad / 1 2 3).
+func quick_use(id: String) -> bool:
+	for inv in [pockets, backpack]:
+		for i in inv.size():
+			var s = inv.get_slot(i)
+			if s != null and s.id == id:
+				return start_use(inv, i)
+	return false
+
+func cancel_use() -> void:
+	using = {}
+
+func use_progress() -> float:
+	return 0.0 if using.is_empty() else using.t / using.total
+
+func _tick_use(dt: float) -> void:
+	if using.is_empty():
+		return
+	using.t += dt
+	if using.t < using.total:
+		return
+	var u := using
+	using = {}
+	var inv: Inventory = u.inv
+	var s = inv.get_slot(u.slot)
+	if s == null or s.id != u.id:
+		if inv.remove(u.id, 1) == 0:
+			return   # it was moved away mid-use
+	else:
+		inv.take_one(u.slot)
+	apply_item(u.id, u.target)
+
+## The effect of an item (separate so tests can call it directly).
+func apply_item(id: String, target: Node = null) -> void:
+	match id:
+		"food":
+			hunger = minf(100.0, hunger + Items.HUNGER_FOOD)
+		"water":
+			water = minf(100.0, water + Items.WATER_DRINK)
+		"dirty_water":
+			water = minf(100.0, water + Items.WATER_DRINK)
+			if rng.randf() < Items.SICK_CHANCE:
+				sick = SICK_TIME
+				got_sick.emit()
+		"bandage":
+			health = minf(100.0, health + Items.HEAL_BANDAGE)
+		"fuel":
+			if target and "fuel" in target:
+				target.fuel = minf(target.TANK, target.fuel + Items.FUEL_CAN_L)
+	used_item.emit(id)
 
 func set_crouch(on: bool) -> void:
 	if on == crouching:
@@ -358,9 +476,8 @@ func shove() -> int:
 	return n
 
 func throw_bottle() -> bool:
-	if bottles <= 0:
+	if pockets.remove("bottle", 1) == 0 and backpack.remove("bottle", 1) == 0:
 		return false
-	bottles -= 1
 	var b := Bottle.new()
 	get_parent().add_child(b)
 	var dir := look_dir()
@@ -374,6 +491,7 @@ func take_damage(amount: float) -> void:
 		return
 	health -= amount
 	damaged.emit(amount)
+	using = {}
 	_shake = minf(1.0, _shake + 0.5)
 	Controls.rumble(0.6, 0.9, 0.18)
 	if health <= 0.0:
@@ -384,8 +502,11 @@ func take_damage(amount: float) -> void:
 func respawn() -> void:
 	health = 100.0
 	alive = true
-	bottles = MAX_BOTTLES
 	grabbed_timer = 0.0
+	using = {}
+	sick = 0.0
+	hunger = maxf(hunger, 60.0)
+	water = maxf(water, 60.0)
 	set_crouch(false)
 	global_transform = spawn_xf
 	velocity = Vector3.ZERO

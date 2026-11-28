@@ -108,16 +108,35 @@ func _build() -> void:
 	doors.append(_door(Vector3(c.x - 2.0, 0, zf), "x"))
 	doors.append(_door(Vector3(c.x + 1.0, 0, c.z + 1.5), "z"))
 	doors.append(_door(Vector3(c.x + 3.5, 0, zb), "x"))
-	# loot crates inside (looting comes in step 3)
-	for p in [Vector3(c.x - 4.5, 0.4, c.z - 3.5), Vector3(c.x + 4.5, 0.4, c.z + 3.5)]:
-		_wall(Vector3(0.9, 0.8, 0.6), p, Color(0.55, 0.42, 0.28))
-
+	# things to search: cupboards and a fridge in the house
+	_cupboard(Vector3(c.x - 4.5, 0, c.z - 3.5), "cupboard")
+	_cupboard(Vector3(c.x + 4.5, 0, c.z + 3.5), "cupboard")
+	_cupboard(Vector3(c.x + 4.8, 0, c.z - 3.6), "fridge")
+	_cupboard(Vector3(c.x - 4.8, 0, c.z + 3.2), "cupboard")
 	# street cover: two wrecked cars and a low wall to crouch behind
 	_wall(Vector3(1.9, 1.3, 4.4), c + Vector3(-12, 0.65, 20), Color(0.36, 0.33, 0.3))
 	_wall(Vector3(4.4, 1.3, 1.9), c + Vector3(14, 0.65, 25), Color(0.3, 0.34, 0.36))
+	_loot(c + Vector3(-12, 0.9, 22.6), "car")     # wreck boots
+	_loot(c + Vector3(16.6, 0.9, 25), "car")
 	_wall(Vector3(8.0, 1.0, 0.4), c + Vector3(-2, 0.5, 13), Color(0.55, 0.55, 0.52))
 	# a garage block across the street for the watcher's view
 	_wall(Vector3(8, 3.5, 6), c + Vector3(-30, 1.75, 10), Color(0.5, 0.48, 0.45))
+	_wall(Vector3(2.4, 1.8, 0.5), c + Vector3(-30, 0.9, 13.3), Color(0.45, 0.4, 0.34))   # shelf on the garage front
+	_loot(c + Vector3(-30, 1.0, 13.8), "shelf")
+
+## A cupboard or fridge box with a lootable in front of it.
+func _cupboard(at: Vector3, kind: String) -> void:
+	var h := 1.8 if kind == "fridge" else 0.9
+	var col := Color(0.86, 0.87, 0.86) if kind == "fridge" else Color(0.55, 0.42, 0.28)
+	_wall(Vector3(0.9, h, 0.6), at + Vector3(0, h / 2.0, 0), col)
+	_loot(at + Vector3(0, 0.9, 0), kind)
+
+func _loot(at: Vector3, kind: String) -> Lootable:
+	var l := Lootable.new()
+	l.kind = kind
+	l.position = at - global_position
+	add_child(l)
+	return l
 
 func _door(hinge: Vector3, axis: String) -> Door:
 	var d := Door.new()

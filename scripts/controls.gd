@@ -10,7 +10,9 @@ extends Node
 ##          Cross/A jump, R2 swing, L2 shove, R1 throw bottle, Square/X interact.
 ##          Keyboard: WASD, mouse look, Shift sprint, Ctrl crouch, Space jump,
 ##          left click swing, right click shove, G throw, E/F interact.
-## Both     Options/Start or Tab/Esc: tuning panel.  Share/Back or P: reset props.
+##          Share/Back or D-pad up / I: inventory. D-pad left/right/down or 1/2/3: eat,
+##          drink, bandage. Hold Square/X or E to search.
+## Both     Options/Start or Tab/Esc: tuning panel.  P: reset props.
 
 const DEADZONE := 0.12
 const KB_STEER_RISE := 6.5
@@ -29,7 +31,11 @@ func _ready() -> void:
 	_add_action("reset", [KEY_R], [JOY_BUTTON_Y])
 	_add_action("camera", [KEY_C], [JOY_BUTTON_B])
 	_add_action("menu", [KEY_TAB, KEY_ESCAPE], [JOY_BUTTON_START])
-	_add_action("reset_props", [KEY_P], [JOY_BUTTON_BACK])
+	_add_action("reset_props", [KEY_P], [])
+	_add_action("inventory", [KEY_I], [JOY_BUTTON_BACK, JOY_BUTTON_DPAD_UP])
+	_add_action("q_food", [KEY_1], [JOY_BUTTON_DPAD_LEFT])
+	_add_action("q_water", [KEY_2], [JOY_BUTTON_DPAD_RIGHT])
+	_add_action("q_bandage", [KEY_3], [JOY_BUTTON_DPAD_DOWN])
 	_add_action("interact", [KEY_E, KEY_F], [JOY_BUTTON_X])
 	_add_action("f_jump", [KEY_SPACE], [JOY_BUTTON_A])
 	_add_action("f_crouch", [KEY_CTRL], [JOY_BUTTON_B])
