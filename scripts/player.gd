@@ -1,11 +1,17 @@
 class_name PlayerFP
 extends CharacterBody3D
 ## First-person survivor. Walk, sprint, crouch, jump; swing a pipe, shove, throw
-## bottles. Every action makes noise at a known radius (see NoiseBus.RADIUS), which
-## is what the infected listen for. Origin is at the feet; the camera looks along -Z.
+## bottles, stomp downed infected. Every action makes noise at a known radius (see
+## NoiseBus.RADIUS). Origin is at the feet; the camera looks along -Z.
+##
+## Combat feel (step 2.1): the swing starts the instant you click, a click during a
+## swing is queued, swings alternate right-to-left / left-to-right, the camera leans
+## into each swing, and a hit freezes time for a split second, shakes the view,
+## sprays, makes a sound and shows a hit marker. Tunables live in Tune ("Combat: ...").
 
 signal died
 signal damaged(amount: float)
+signal hit_landed(kind: String)   # "hit", "limb", "kill"
 
 const STAND_H := 1.8
 const CROUCH_H := 1.15
@@ -19,22 +25,30 @@ const ACCEL_GROUND := 40.0
 const ACCEL_AIR := 8.0
 const GRAVITY := 9.81 * 1.6
 const JUMP_VELOCITY := 5.0
-const STRIDE := 1.35          # metres between footstep noises
-const SWING_COOLDOWN := 0.6
-const SWING_HIT_DELAY := 0.13
+const STRIDE := 1.35
 const SWING_REACH := 2.3
-const SHOVE_COOLDOWN := 0.8
+const SHOVE_COOLDOWN := 0.7
 const SHOVE_REACH := 1.9
+const STOMP_REACH := 2.3
 const MAX_BOTTLES := 5
+const BUFFER_WINDOW := 0.3      # a click this early is remembered for the next swing
+
+# swing timeline (seconds at swing_speed 1.0)
+const T_WINDUP := 0.04
+const T_STRIKE := 0.06
+const T_FOLLOW := 0.12
+const T_RECOVER := 0.22
+const HIT_AT := 0.09            # when the pipe connects, from the click
 
 var health := 100.0
 var alive := true
 var crouching := false
 var sprinting := false
 var bottles := MAX_BOTTLES
-var active := true            # false while driving
-var grabbed_timer := 0.0      # slowed while an infected has hold of you
-var noise_level := 0.0        # radius of your latest noise, decays (HUD meter)
+var active := true
+var grabbed_timer := 0.0
+var noise_level := 0.0
+var swings := 0                 # total swings started (tests)
 
 var head: Node3D
 var cam: Camera3D
@@ -42,13 +56,21 @@ var _shape: CapsuleShape3D
 var _col: CollisionShape3D
 var _pitch := 0.0
 var _stride_acc := 0.0
-var _swing_cd := 0.0
-var _swing_pending := -1.0
-var _shove_cd := 0.0
 var _fall_speed := 0.0
-var _pipe: Node3D
-var _swing_anim := 0.0
 var spawn_xf: Transform3D
+
+# combat state
+var _swing_t := -1.0            # time since the current swing started; <0 = idle
+var _swing_side := 1.0          # +1 right-to-left, -1 left-to-right
+var _swing_hit_done := true
+var _since_swing := 99.0
+var _buffered := -1.0           # time left on a queued click
+var _shove_cd := 0.0
+var _shove_anim := 0.0
+var _stomp_anim := 0.0
+var _pipe: Node3D
+var _kick := Vector3.ZERO       # camera pitch/yaw/roll kick (radians), springs back
+var _shake := 0.0
 
 func _ready() -> void:
 	collision_layer = Layers.PLAYER
@@ -84,11 +106,9 @@ func control(dt: float, inp: Dictionary) -> void:
 	if not alive:
 		velocity = Vector3.ZERO
 		return
-	# look
 	rotate_y(inp.look.x)
 	_pitch = clampf(_pitch + inp.look.y, deg_to_rad(-85), deg_to_rad(85))
 	head.rotation.x = _pitch
-	# crouch toggle (stand only if there is headroom)
 	if inp.crouch_pressed:
 		set_crouch(not crouching)
 	sprinting = inp.sprint and inp.move.y > 0.3 and not crouching
@@ -99,8 +119,7 @@ func control(dt: float, inp: Dictionary) -> void:
 	if grabbed_timer > 0.0:
 		speed *= 0.45
 		grabbed_timer -= dt
-	var basis_flat := Basis(Vector3.UP, rotation.y)
-	var wish := basis_flat * Vector3(inp.move.x, 0, -inp.move.y) * speed
+	var wish := Basis(Vector3.UP, rotation.y) * Vector3(inp.move.x, 0, -inp.move.y) * speed
 	var on_floor := is_on_floor()
 	var accel := ACCEL_GROUND if on_floor else ACCEL_AIR
 	var hv := Vector2(velocity.x, velocity.z).move_toward(Vector2(wish.x, wish.z), accel * dt)
@@ -115,7 +134,6 @@ func control(dt: float, inp: Dictionary) -> void:
 	var was_air := not on_floor
 	move_and_slide()
 
-	# footsteps and landings make noise
 	if is_on_floor():
 		if was_air and _fall_speed > 6.0:
 			make_noise("land")
@@ -125,35 +143,51 @@ func control(dt: float, inp: Dictionary) -> void:
 			_stride_acc = 0.0
 			make_noise("step_crouch" if crouching else ("step_sprint" if sprinting else "step_walk"))
 
-	# head height follows crouch
 	var eye := EYE_CROUCH if crouching else EYE_STAND
 	head.position.y = lerpf(head.position.y, eye, 1.0 - exp(-dt * 14.0))
 
-	_tick_actions(dt, inp)
+	_tick_combat(dt, inp)
 	noise_level = maxf(0.0, noise_level - dt * 12.0)
 
-func _tick_actions(dt: float, inp: Dictionary) -> void:
-	_swing_cd = maxf(0.0, _swing_cd - dt)
+func _tick_combat(dt: float, inp: Dictionary) -> void:
 	_shove_cd = maxf(0.0, _shove_cd - dt)
-	if inp.attack and _swing_cd <= 0.0:
-		_swing_cd = SWING_COOLDOWN
-		_swing_pending = SWING_HIT_DELAY
-		_swing_anim = 1.0
-	if _swing_pending >= 0.0:
-		_swing_pending -= dt
-		if _swing_pending < 0.0:
+	_since_swing += dt
+	if inp.attack:
+		_buffered = BUFFER_WINDOW
+	_buffered -= dt
+	if _buffered > 0.0 and _since_swing >= Tune.g("swing_interval"):
+		_buffered = -1.0
+		var downed := downed_target()
+		if downed:
+			stomp(downed)
+		else:
+			_start_swing()
+	if _swing_t >= 0.0:
+		_swing_t += dt * Tune.g("swing_speed")
+		if not _swing_hit_done and _swing_t >= HIT_AT:
+			_swing_hit_done = true
 			swing_hit()
+		if _swing_t > T_WINDUP + T_STRIKE + T_FOLLOW + T_RECOVER:
+			_swing_t = -1.0
 	if inp.shove and _shove_cd <= 0.0:
 		_shove_cd = SHOVE_COOLDOWN
 		shove()
 	if inp.throw:
 		throw_bottle()
 
+func _start_swing() -> void:
+	swings += 1
+	_since_swing = 0.0
+	_swing_t = 0.0
+	_swing_hit_done = false
+	_swing_side = -_swing_side
+	_kick.z += deg_to_rad(2.5) * _swing_side    # lean into the swing
+	Sfx.play("whoosh", eye_pos() + look_dir(), -6.0, 1.0 + randf() * 0.1)
+
 func set_crouch(on: bool) -> void:
 	if on == crouching:
 		return
 	if not on:
-		# headroom check before standing up
 		var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, CROUCH_H, 0), global_position + Vector3(0, STAND_H + 0.05, 0), Layers.WORLD | Layers.VEHICLES, [get_rid()])
 		if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
 			return
@@ -167,9 +201,8 @@ func make_noise(kind: String) -> void:
 	noise_level = maxf(noise_level, r)
 
 # ---------------------------------------------------------------- combat
-## Find what the pipe connects with: a centre ray, then a small fan of rays around it
-## (so a swing between the legs still catches a leg). A wall or prop in the way blocks
-## that ray. Returns {infected, part, point} for the nearest hit, or {} for a miss.
+## What the pipe connects with: the centre ray first (what you aim at is what you
+## hit), then a small fan of rays so a swing between the legs still catches a leg.
 const FAN := [Vector2(0, 0), Vector2(0.14, 0), Vector2(-0.14, 0), Vector2(0, 0.12), Vector2(0, -0.12)]
 
 func melee_target() -> Dictionary:
@@ -189,7 +222,6 @@ func melee_target() -> Dictionary:
 		if hit.is_empty():
 			continue
 		if not (hit.collider is Area3D):
-			# a wall or a loose prop: the centre ray knocks props, nothing else counts
 			if i == 0 and hit.collider is RigidBody3D:
 				hit.collider.apply_impulse(dir * 120.0, hit.position - hit.collider.global_position)
 			continue
@@ -197,7 +229,7 @@ func melee_target() -> Dictionary:
 		if r.is_empty():
 			continue
 		if i == 0:
-			return r   # what you aim at is what you hit
+			return r
 		var d := from.distance_to(hit.position)
 		if d < best_d:
 			best_d = d
@@ -209,7 +241,7 @@ func _resolve_hit(collider: Object, shape_idx: int, point: Vector3) -> Dictionar
 		var inf: Node = collider.get_meta("infected")
 		var parts: Array = collider.get_meta("parts")
 		if shape_idx >= 0 and shape_idx < parts.size():
-			return {"infected": inf, "part": parts[shape_idx], "point": point}
+			return {"infected": inf, "part": parts[shape_idx], "shape": shape_idx, "point": point}
 	return {}
 
 func swing_hit() -> Dictionary:
@@ -218,13 +250,95 @@ func swing_hit() -> Dictionary:
 		make_noise("swing")
 		return {}
 	var dir := look_dir()
-	t.infected.take_hit(t.part, Vector3(dir.x, 0, dir.z).normalized())
+	var flat := Vector3(dir.x, 0, dir.z).normalized()
+	# the swing pushes sideways as well as forward, so bodies fly the way you swung
+	var side := cam.global_transform.basis.x * -_swing_side * 0.6
+	var push := (flat + Vector3(side.x, 0, side.z)).normalized()
+	var inf: Infected = t.infected
+	var killed := inf.take_hit(t.part, push, t.get("shape", -1))
 	make_noise("hit")
-	Controls.rumble(0.5, 0.7, 0.12)
+	_impact_fx(t.point, push, t.part, killed)
 	return t
+
+func _impact_fx(point: Vector3, dir: Vector3, part: String, killed: bool) -> void:
+	var head_hit := part == "head"
+	Sfx.play("crack" if head_hit or killed else "thud", point, 0.0 if killed else -3.0)
+	if not killed:
+		Sfx.play("grunt", point + Vector3.UP * 0.3, -8.0)
+	_spray(point, dir, 26 if killed else 14)
+	var ms := Tune.g("kill_stop_ms") if killed else Tune.g("hit_stop_ms")
+	hit_stop(ms / 1000.0)
+	_shake = minf(1.0, _shake + (0.9 if killed else 0.55) * Tune.g("hit_shake"))
+	_kick.x -= deg_to_rad(2.2 if killed else 1.4)
+	Controls.rumble(0.6, 1.0 if killed else 0.7, 0.16 if killed else 0.1)
+	hit_landed.emit("kill" if killed else ("limb" if part == "arms" or part == "legs" else "hit"))
+
+## Freeze the world for a moment so a hit lands with weight.
+func hit_stop(seconds: float) -> void:
+	if seconds <= 0.0:
+		return
+	Engine.time_scale = 0.05
+	var timer := get_tree().create_timer(seconds, true, false, true)
+	timer.timeout.connect(func(): Engine.time_scale = 1.0)
+
+func _spray(point: Vector3, dir: Vector3, amount: int) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.amount = amount
+	p.lifetime = 0.6
+	p.direction = (dir + Vector3.UP * 0.6).normalized()
+	p.spread = 38.0
+	p.initial_velocity_min = 2.0
+	p.initial_velocity_max = 5.0
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.4
+	var sm := SphereMesh.new()
+	sm.radius = 0.025
+	sm.height = 0.05
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.28, 0.03, 0.03)
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.material = m
+	p.mesh = sm
+	get_parent().add_child(p)
+	p.global_position = point
+	p.emitting = true
+	get_tree().create_timer(1.2, true, false, true).timeout.connect(p.queue_free)
+
+## A downed infected close in front of you, if any (swinging at it stomps instead).
+func downed_target() -> Infected:
+	var fwd := look_dir()
+	fwd.y = 0
+	fwd = fwd.normalized()
+	for inf in get_tree().get_nodes_in_group("infected"):
+		if not inf.is_alive() or not inf.is_down():
+			continue
+		var to: Vector3 = inf.global_position - global_position
+		to.y = 0
+		if to.length() < STOMP_REACH and fwd.dot(to.normalized()) > 0.3:
+			return inf
+	return null
+
+func stomp(inf: Infected) -> void:
+	_since_swing = 0.0
+	_stomp_anim = 1.0
+	_kick.x -= deg_to_rad(7.0)
+	var point := inf.global_position + Vector3(0, 0.3, 0)
+	var dir := (inf.global_position - global_position)
+	dir.y = 0
+	inf.stomped(dir.normalized())
+	make_noise("hit")
+	Sfx.play("stomp", point, 2.0)
+	_spray(point, Vector3.UP, 30)
+	hit_stop(Tune.g("kill_stop_ms") / 1000.0)
+	_shake = minf(1.0, _shake + 1.0 * Tune.g("hit_shake"))
+	Controls.rumble(0.8, 1.0, 0.2)
+	hit_landed.emit("kill")
 
 func shove() -> int:
 	make_noise("shove")
+	_shove_anim = 1.0
 	var n := 0
 	var fwd := look_dir()
 	fwd.y = 0
@@ -238,7 +352,9 @@ func shove() -> int:
 			inf.take_shove(fwd)
 			n += 1
 	if n > 0:
-		Controls.rumble(0.3, 0.4, 0.1)
+		Sfx.play("shove", eye_pos() + fwd, -2.0)
+		_shake = minf(1.0, _shake + 0.3 * Tune.g("hit_shake"))
+		Controls.rumble(0.4, 0.5, 0.12)
 	return n
 
 func throw_bottle() -> bool:
@@ -258,6 +374,7 @@ func take_damage(amount: float) -> void:
 		return
 	health -= amount
 	damaged.emit(amount)
+	_shake = minf(1.0, _shake + 0.5)
 	Controls.rumble(0.6, 0.9, 0.18)
 	if health <= 0.0:
 		health = 0.0
@@ -274,13 +391,12 @@ func respawn() -> void:
 	velocity = Vector3.ZERO
 	_pitch = 0.0
 	head.rotation.x = 0.0
+	Engine.time_scale = 1.0
 
 # ---------------------------------------------------------------- view model
 func _build_pipe() -> void:
-	# _pipe = the fist; the pipe grows out of it, angled up, forward and slightly inward
+	# _pipe = the fist; the pipe grows out of it
 	_pipe = Node3D.new()
-	_pipe.position = Vector3(0.36, -0.36, -0.5)
-	_pipe.rotation = Vector3(deg_to_rad(-35), 0, deg_to_rad(18))
 	cam.add_child(_pipe)
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(0.45, 0.47, 0.5)
@@ -303,15 +419,70 @@ func _build_pipe() -> void:
 	hm.material = sk
 	hand.mesh = hm
 	_pipe.add_child(hand)
+	_pipe.transform = _pose_rest()
+
+# Key poses of the fist (local to the camera). Mirrored for left-to-right swings.
+static func _pose(pos: Vector3, rot_deg: Vector3, side: float) -> Transform3D:
+	var p := Vector3(pos.x * side, pos.y, pos.z)
+	var r := Vector3(rot_deg.x, rot_deg.y * side, rot_deg.z * side)
+	return Transform3D(Basis.from_euler(r * (PI / 180.0)), p)
+
+func _pose_rest() -> Transform3D:
+	return _pose(Vector3(0.36, -0.36, -0.5), Vector3(-35, 0, 18), 1.0)
+
+## A fist pose given by where the fist is and which way the pipe points (camera space).
+static func _aim_pose(pos: Vector3, pipe_dir: Vector3, side: float) -> Transform3D:
+	var y := Vector3(pipe_dir.x * side, pipe_dir.y, pipe_dir.z).normalized()
+	var x := y.cross(Vector3(0, 0, 1))
+	if x.length() < 0.1:
+		x = y.cross(Vector3(1, 0, 0))
+	x = x.normalized()
+	var z := x.cross(y).normalized()
+	return Transform3D(Basis(x, y, z), Vector3(pos.x * side, pos.y, pos.z))
+
+func _swing_pose(t: float, s: float) -> Transform3D:
+	# windup: pipe cocked up behind the shoulder · strike: pipe flat across the view,
+	# tip leading · follow-through: low on the far side
+	var windup := _aim_pose(Vector3(0.42, -0.14, -0.45), Vector3(0.45, 0.85, 0.3), s)
+	var strike := _aim_pose(Vector3(0.22, -0.2, -0.5), Vector3(-1.0, 0.06, -0.45), s)
+	var follow := _aim_pose(Vector3(-0.3, -0.4, -0.45), Vector3(-0.8, -0.5, 0.3), s)
+	var rest := _pose_rest()
+	if t < T_WINDUP:
+		return rest.interpolate_with(windup, ease(t / T_WINDUP, 0.4))
+	t -= T_WINDUP
+	if t < T_STRIKE:
+		return windup.interpolate_with(strike, ease(t / T_STRIKE, 1.3))
+	t -= T_STRIKE
+	if t < T_FOLLOW:
+		return strike.interpolate_with(follow, ease(t / T_FOLLOW, 0.5))
+	t -= T_FOLLOW
+	return follow.interpolate_with(rest, smoothstep(0.0, 1.0, clampf(t / T_RECOVER, 0.0, 1.0)))
 
 func _process(dt: float) -> void:
 	if _pipe == null:
 		return
+	var rdt := dt / maxf(Engine.time_scale, 0.0001)   # view effects run in real time
 	_pipe.visible = active and alive
-	_swing_anim = maxf(0.0, _swing_anim - dt * 3.2)
-	var s := sin(_swing_anim * PI)
-	_pipe.rotation = Vector3(deg_to_rad(-35) - s * 1.1, s * 0.6, deg_to_rad(18) - s * 0.9)
-	# light head bob when moving on foot
-	var hs := Vector2(velocity.x, velocity.z).length()
-	if is_on_floor() and hs > 0.5:
-		_pipe.position.y = -0.36 + sin(Time.get_ticks_msec() * 0.012 * (hs / 3.4)) * 0.012
+	var xf := _pose_rest()
+	if _swing_t >= 0.0:
+		xf = _swing_pose(_swing_t, _swing_side)
+	elif _shove_anim > 0.0:
+		var push := _pose(Vector3(0.12, -0.3, -0.78), Vector3(-80, 0, 5), 1.0)
+		xf = xf.interpolate_with(push, sin(_shove_anim * PI))
+	elif _stomp_anim > 0.0:
+		var low := _pose(Vector3(0.4, -0.55, -0.35), Vector3(-15, 0, 30), 1.0)
+		xf = xf.interpolate_with(low, sin(_stomp_anim * PI))
+	else:
+		var hs := Vector2(velocity.x, velocity.z).length()
+		if is_on_floor() and hs > 0.5:
+			xf.origin.y += sin(Time.get_ticks_msec() * 0.012 * (hs / 3.4)) * 0.012
+	_pipe.transform = xf
+	_shove_anim = maxf(0.0, _shove_anim - rdt * 4.0)
+	_stomp_anim = maxf(0.0, _stomp_anim - rdt * 3.0)
+
+	# camera kick springs back; shake decays
+	_kick = _kick.lerp(Vector3.ZERO, 1.0 - exp(-rdt * 10.0))
+	_shake = maxf(0.0, _shake - rdt * 3.5)
+	var tms := Time.get_ticks_msec() * 0.001
+	var sh := _shake * _shake * 0.035
+	cam.rotation = _kick + Vector3(sin(tms * 71.0) * sh, sin(tms * 53.0 + 1.0) * sh, sin(tms * 61.0 + 2.0) * sh * 0.6)

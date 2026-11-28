@@ -40,6 +40,15 @@ const DEFAULTS := {
 	# Camera
 	"cam_distance": 4.6,
 	"cam_height": 1.65,
+	# Combat feel (on foot)
+	"swing_interval": 0.38,   # seconds between swings when clicking fast
+	"swing_speed": 1.0,       # animation speed multiplier
+	"hit_stop_ms": 70.0,      # freeze on every hit
+	"kill_stop_ms": 140.0,    # longer freeze on kills
+	"hit_shake": 1.0,         # screen shake strength
+	"knockback": 5.5,         # m/s a torso hit pushes an infected
+	"down_time": 1.4,         # seconds a shoved infected stays on the ground
+	"mouse_sens": 1.0,        # mouse look multiplier
 }
 
 ## [key, label, min, max, step] for the tuning panel
@@ -65,6 +74,14 @@ const SLIDERS := [
 	["mass", "Mass (kg)", 700.0, 3000.0, 25.0],
 	["com_height", "Centre of mass height", -0.4, 0.3, 0.01],
 	["downforce", "Downforce", 0.0, 6.0, 0.1],
+	["swing_interval", "Combat: time between swings", 0.2, 0.8, 0.02],
+	["swing_speed", "Combat: swing animation speed", 0.5, 2.0, 0.05],
+	["hit_stop_ms", "Combat: hit freeze (ms)", 0.0, 200.0, 5.0],
+	["kill_stop_ms", "Combat: kill freeze (ms)", 0.0, 300.0, 5.0],
+	["hit_shake", "Combat: screen shake", 0.0, 3.0, 0.1],
+	["knockback", "Combat: knockback (m/s)", 0.0, 12.0, 0.5],
+	["down_time", "Combat: knocked down (s)", 0.3, 4.0, 0.1],
+	["mouse_sens", "Mouse sensitivity", 0.2, 3.0, 0.05],
 	["cam_distance", "Camera distance", 3.0, 10.0, 0.1],
 	["cam_height", "Camera height", 0.8, 4.0, 0.05],
 ]

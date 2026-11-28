@@ -7,6 +7,7 @@ Survival on foot and behind the wheel in a world emptied by the infected. Solo, 
 |---|---|---|
 | 1 | The car in Godot (physics, chase camera, tuning, test arena) | done |
 | 2 | On foot meets the car (first person, get in/out, melee, noise, 3 infected types, a town block) | done |
+| 2.1 | Combat feel (instant swings, hit-stop, shake, sound, reactions, knock-downs and stomps) | done |
 | 3 | One full day (base, nearby run, storage, death, hunger and water) | next |
 | 4 | The Rig at risk (stash, theft, raider camp) | |
 
@@ -19,7 +20,8 @@ Survival on foot and behind the wheel in a world emptied by the infected. Solo, 
 - `scripts/door.gd`, `bottle.gd`, `corpse.gd`, `layers.gd` — doors, thrown bottles, physical corpses, physics layers.
 - `scripts/arena.gd`, `chase_camera.gd`, `hud.gd`, `controls.gd`, `tune.gd`, `main.gd` — arena, cameras, HUD, input, tuning, the test scene.
 - `tests/test_runner.tscn` — step 1 driving tests + parity with the browser prototype.
-- `tests/step2_runner.tscn` — step 2 tests: hit zones, aiming, hearing, sight, bottles, grabs, doors and navigation, Rig vs infected, get in/out.
+- `tests/step2_runner.tscn` — step 2 tests: hit zones, aiming, hearing, sight, bottles, grabs, doors and navigation, Rig vs infected, combat feel (click latency, hit-stop, queued clicks, knock-down, stomp), get in/out.
+- `scripts/sfx.gd` — combat sounds synthesised in code (whoosh, thud, crack, grunt, shove, stomp).
 - `tests/capture.tscn` — renders the real scene at scripted moments and saves screenshots.
 
 ## Controls

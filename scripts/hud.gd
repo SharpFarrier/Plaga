@@ -34,6 +34,8 @@ var _cross: Control
 var _flash: ColorRect
 var _dead: PanelContainer
 var upside_timer := 0.0
+var _marker := 0.0
+var _marker_kill := false
 
 const INK := Color(0.086, 0.125, 0.169)
 const MUTED := Color(0.365, 0.42, 0.47)
@@ -59,7 +61,7 @@ func _ready() -> void:
 	chips.position = Vector2(14, 12)
 	chips.add_theme_constant_override("separation", 6)
 	root.add_child(chips)
-	chips.add_child(_chip("PLAGA · Step 2", ACCENT))
+	chips.add_child(_chip("PLAGA · Step 2.1", ACCENT))
 	_mode = _chip_label(chips, "")
 	_pad = _chip_label(chips, "")
 	_fps = _chip_label(chips, "")
@@ -95,7 +97,16 @@ func _ready() -> void:
 	_cross.set_anchors_preset(Control.PRESET_CENTER)
 	_cross.draw.connect(func():
 		_cross.draw_circle(Vector2.ZERO, 3.0, Color(1, 1, 1, 0.9))
-		_cross.draw_arc(Vector2.ZERO, 4.5, 0, TAU, 20, Color(0, 0, 0, 0.35), 1.2))
+		_cross.draw_arc(Vector2.ZERO, 4.5, 0, TAU, 20, Color(0, 0, 0, 0.35), 1.2)
+		if _marker > 0.0:
+			# hit marker: four short slashes, red on a kill
+			var col := (DANGER if _marker_kill else Color.WHITE)
+			col.a = clampf(_marker * 4.0, 0.0, 1.0)
+			var r0 := 9.0 + (1.0 - _marker) * 6.0
+			for a in [PI / 4, 3 * PI / 4, 5 * PI / 4, 7 * PI / 4]:
+				var d := Vector2(cos(a), sin(a))
+				_cross.draw_line(d * r0, d * (r0 + 8.0), Color(0, 0, 0, col.a * 0.4), 4.0)
+				_cross.draw_line(d * r0, d * (r0 + 8.0), col, 2.0))
 	_foot.add_child(_cross)
 	var stats := _card(Vector2(240, 0))
 	stats.anchor_top = 1.0; stats.anchor_bottom = 1.0
@@ -147,6 +158,10 @@ func _ready() -> void:
 	root.add_child(_dead)
 
 	_build_panel(root)
+	if player:
+		player.hit_landed.connect(func(kind):
+			_marker = 1.0 if kind == "kill" else 0.6
+			_marker_kill = kind == "kill")
 
 func _bar(color: Color, max_v: float) -> ProgressBar:
 	var b := ProgressBar.new()
@@ -284,7 +299,9 @@ func _process(dt: float) -> void:
 	var pn := Controls.pad_name()
 	_pad.text = ("Controller: " + pn) if pn != "" else "Keyboard + mouse"
 	_mode.text = "On foot" if on_foot else "Driving the Rig"
-	_flash.color.a = maxf(0.0, _flash.color.a - dt * 0.9)
+	var rdt := dt / maxf(Engine.time_scale, 0.0001)   # HUD runs in real time (hit freezes)
+	_flash.color.a = maxf(0.0, _flash.color.a - rdt * 0.9)
+	_marker = maxf(0.0, _marker - rdt * 3.0)
 	_dash.visible = not on_foot
 	_foot.visible = on_foot
 	_prompt_box.visible = prompt != ""

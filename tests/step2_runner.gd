@@ -239,6 +239,65 @@ func _run_all() -> void:
 			check("bumping one at 12 km/h only shoves it", not killed and is_instance_valid(victim) and victim.hp < 100.0, "alive: %s, hp %.0f" % [is_instance_valid(victim), victim.hp if is_instance_valid(victim) else 0.0])
 		car.queue_free()
 
+	# 8b. combat feel (step 2.1)
+	await setup(true, Vector3(-110, 0.05, -150))
+	var tgt := spawn("shambler", Vector3(-110, 0.1, -151.7), PI)
+	await ticks(4)
+	aim_at(tgt.global_position + Vector3(0, 1.15, 0))
+	var landed := []
+	player.hit_landed.connect(func(k): landed.append(k))
+	var click := foot()
+	click.attack = true
+	player.control(DT, click)
+	var n := 0
+	while landed.is_empty() and n < 60:
+		player.control(DT, foot())
+		n += 1
+	check("a click lands within 0.1 s", not landed.is_empty() and n * DT <= 0.1, "hit after %.0f ms" % (n * DT * 1000.0))
+	check("a hit freezes time for a moment", Engine.time_scale < 0.5, "time scale %.2f" % Engine.time_scale)
+	await get_tree().create_timer(0.3, true, false, true).timeout
+	check("time runs again after the freeze", is_equal_approx(Engine.time_scale, 1.0), "time scale %.2f" % Engine.time_scale)
+
+	# clicking during a swing queues the next one (two clicks 0.2 s apart = two swings)
+	await setup(true, Vector3(-110, 0.05, -150))
+	var s0 := player.swings
+	player.control(DT, click)
+	for i in 24:
+		player.control(DT, foot())
+	player.control(DT, click)
+	for i in 60:
+		player.control(DT, foot())
+	check("a click during a swing is queued, not lost", player.swings - s0 == 2, "%d swings from 2 clicks" % (player.swings - s0))
+
+	# hitting one arm drops only that arm
+	var arm := spawn("shambler", Vector3(-100, 0.1, -150))
+	await ticks(3)
+	arm.take_hit("arms", Vector3.FORWARD, 3)
+	check("an arm hit drops only that arm", arm._arm_target[0] > 1.0 and arm._arm_target[1] == 0.0, "arm targets %.2f, %.2f" % [arm._arm_target[0], arm._arm_target[1]])
+
+	# shove knocks it flat; it gets up after down_time
+	await setup(true, Vector3(-110, 0.05, -150))
+	var sv := spawn("shambler", Vector3(-110, 0.1, -151.3), PI)
+	await ticks(4)
+	aim_at(sv.global_position + Vector3(0, 1.15, 0))
+	var pushed := player.shove()
+	await ticks(2)
+	check("a shove knocks it down", pushed == 1 and sv.state == Infected.State.DOWN, "shoved %d, state %d" % [pushed, sv.state])
+	await secs(Tune.g("down_time") + 0.3)
+	check("it gets back up after a moment", is_instance_valid(sv) and sv.is_alive() and sv.state != Infected.State.DOWN, "state %d" % sv.state)
+
+	# a swing at a downed one stomps it
+	player.global_position = sv.global_position + Vector3(0, -0.05, 1.3)
+	aim_at(sv.global_position + Vector3(0, 1.15, 0))
+	player.shove()
+	await ticks(2)
+	var cs0 := corpses()
+	player.set("_since_swing", 99.0)
+	player.control(DT, click)
+	await ticks(2)
+	check("swinging at a downed one stomps it dead", not is_instance_valid(sv) and corpses() == cs0 + 1, "corpses %d -> %d" % [cs0, corpses()])
+	Engine.time_scale = 1.0
+
 	# 9. getting in and out of the Rig (the real game scene)
 	if _world:
 		_world.queue_free()

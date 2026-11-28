@@ -139,7 +139,7 @@ func read_foot(dt: float) -> Dictionary:
 	var mv := Vector2(
 		(1.0 if _key([KEY_D, KEY_RIGHT]) else 0.0) - (1.0 if _key([KEY_A, KEY_LEFT]) else 0.0),
 		(1.0 if _key([KEY_W, KEY_UP]) else 0.0) - (1.0 if _key([KEY_S, KEY_DOWN]) else 0.0))
-	var look := -_mouse_delta * MOUSE_SENS
+	var look := -_mouse_delta * MOUSE_SENS * Tune.g("mouse_sens")
 	_mouse_delta = Vector2.ZERO
 	var id := pad_id()
 	if id >= 0:

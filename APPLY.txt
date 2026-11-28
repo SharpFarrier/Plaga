@@ -1,96 +1,49 @@
-PLAGA — STEP 2: ON FOOT MEETS THE CAR
-=====================================
+PLAGA — STEP 2.1: COMBAT FEEL PASS
+==================================
 
-WHAT'S NEW
-You now start on foot, in first person, next to the Rig. A small town block
-sits south of the start (drive straight ahead from the spawn) with a house and
-11 infected.
+WHAT CHANGED
+Combat was stiff and unresponsive. This pass is about how a click feels.
 
-On foot
-- Walk, sprint (L3 / Shift), crouch (Circle / Ctrl, toggle), jump (Cross / Space).
-- A metal pipe: swing with R2 / left click. Where you hit matters:
-    head  = kill (the body drops as a physical corpse)
-    legs  = it falls and crawls (much slower, can only bite)
-    arms  = it can't grab you any more (bites only)
-    torso = knocks it back and staggers it
-  Aim between the legs and you still catch a leg.
-- Shove with L2 / right click to push one back and buy time.
-- Throw a bottle with R1 / G (5 per life). It breaks with a loud noise wherever
-  it lands, which is how you pull Blind Runners away.
-- Health bar, a NOISE meter (how far your last sound carried), bottle count,
-  a crosshair, and a red flash when you're hurt. If you die you respawn at the
-  start after 3 seconds.
+Swinging the pipe
+- The swing starts the instant you click; the pipe connects 0.09 s later.
+- You can swing again every 0.38 s (was 0.6 s).
+- Click during a swing and the next one is queued, so fast clicking chains.
+- Real swing animation: the pipe cocks behind your shoulder, slashes across
+  and follows through. Swings alternate right-to-left and left-to-right.
+- The camera leans into each swing.
 
-Noise (the loud-vs-quiet pillar)
-  crouch steps 1.5 m · walking 6 m · sprinting 14 m · pipe hit 9 m ·
-  door 7 m · bottle 26 m · Rig engine 28 m at idle up to ~80 m at full revs ·
-  crashes 80 m · a Watcher's scream 38 m
-All of these live in one table (scripts/noise_bus.gd) for tuning.
+Every hit
+- A split-second freeze (70 ms on a hit, 140 ms on a kill) so it lands with weight.
+- Screen shake, a camera kick, a dark spray at the impact point.
+- A hit marker around the crosshair (white for a hit, red for a kill).
+- Sounds, made in code: whoosh, thud, a crack on head hits and kills,
+  a grunt from the infected, a shove thump, a stomp.
 
-The infected (grey-box figures, arms reaching forward)
-- Shamblers (grey-green): slow, in groups, see 18 m in front of them.
-- Watchers (pale, glowing eyes): see 45 m with a wide view, move slowly, and
-  SCREAM when they spot you, which pulls everyone nearby.
-- Blind Runners (dark red, black band over the eyes): blind, very fast, hunt by
-  sound and hear almost twice as far. Crouch and they lose you. Throw a bottle
-  and they run to it.
-- Crouching also makes you harder to see (sight range drops to 60%).
-- They wander, go to check out noises, chase what they see or hear, give up
-  after about 4 s without a trace, and grab you (14 damage) when they reach you.
-- They path around the house and through doorways. They can't open doors, so a
-  closed door keeps them out.
+The infected react
+- Every hit makes it flash and flinch away from the blow.
+- An arm hit drops only that arm.
+- A leg hit makes it stumble, then fall into a crawl.
+- A torso hit knocks it back.
+- A head kill throws the body the way you swung.
 
-The Rig
-- Get in: walk to the driver's door (left side) and press Square / E.
-  Get out: Square / E again (you step out the driver side, or the passenger
-  side if something is in the way).
-- Hitting an infected at 28+ km/h kills it and throws the body; slower bumps
-  shove and hurt it. The Rig feels each hit.
-- The engine is loud while you're in it, louder the harder you rev.
+Knock-downs and finishers
+- Shove (right click) now knocks an infected flat on its back for 1.4 s.
+- Click while one is down in front of you and you stomp it dead.
 
-Town block
-- A house with two rooms and three doors (front, inner, back), two loot crates
-  (looting comes in step 3), wrecked cars and a low wall for cover on the
-  street, and a garage block. Spawns: 5 shamblers on the street, a Watcher by
-  the garage, a Runner in the house's back room, a Runner in the alley behind
-  the house, and 3 shamblers further down the road.
+Tuning (Tab): new "Combat" sliders for swing interval, swing speed, hit
+freeze (hit and kill), shake, knockback and knock-down time, plus mouse
+sensitivity.
 
-Files
-- New: scripts/player.gd, infected.gd, noise_bus.gd, town.gd, door.gd,
-  bottle.gd, corpse.gd, layers.gd (+ their .uid files),
-  tests/step2_runner.gd/.tscn
-- Changed: project.godot (NoiseBus autoload), scripts/main.gd, hud.gd,
-  controls.gd, arena.gd, vehicle.gd (corpses collide with the Rig),
-  tests/capture.gd, README.md, .gitignore
+Tests: 34/34 on-foot (8 new combat tests) and 15/15 driving pass.
 
-HOW I CHECKED IT
-- Step 1 driving tests: 15/15 still pass (the car is unchanged).
-- Step 2 tests: 26/26 pass, run several times in a row to catch flakiness:
-  hit zones; aiming at head, torso and legs with the real pipe rays;
-  crouch-walking near a shambler goes unheard and walking is heard; walking
-  10 m away is unheard and sprinting is heard; a Runner hears walking at 10 m;
-  shamblers see you in front but not behind; crouching 15 m away isn't seen;
-  a Watcher spots you at 40 m and screams; a Runner can't see you standing
-  still; a bottle pulls a Runner to it; grab damage, and bites only once the
-  arms are broken; an infected follows you through the open front door into
-  the house, and a closed door keeps it out; the Rig kills at 60 km/h and only
-  shoves at 12 km/h; getting in and out of the Rig in the real game scene.
-- Rendered the real scene with a virtual display and checked screenshots: the
-  street with infected, a pipe swing, inside the house, and the Rig. I fixed the
-  pipe's position in your hand from those.
-- Bugs found and fixed while testing: doorways too narrow on the navigation
-  mesh (the infected couldn't path into the house); a timing bug where a noise
-  could be missed; aiming between the legs hitting the torso.
+FILES
+  new       scripts/sfx.gd
+  replaced  scripts/player.gd, scripts/infected.gd, scripts/hud.gd,
+            scripts/tune.gd, scripts/controls.gd, project.godot,
+            tests/step2_runner.gd, README.md, APPLY.txt
 
-NOT CHECKED HERE
-- How it feels with a controller or mouse, frame rate on your Mac and iPad, and
-  mouse capture in the editor's embedded Game view (click inside the game
-  window to capture the mouse; Tab/Esc frees it).
+APPLY (zip in ~/Downloads, repo at ~/plaga)
+cd ~ && rm -rf /tmp/plaga-step2.1 && unzip -o ~/Downloads/plaga-step2.1.zip -d /tmp/plaga-step2.1 && rsync -a --delete --exclude .git --exclude .godot /tmp/plaga-step2.1/ ~/plaga/ && cd ~/plaga && git add -A && git commit -m "Step 2.1: combat feel pass - instant swings, hit-stop, shake, sounds, infected reactions, knock-downs and stomps" && git push
 
-COMMANDS (one block)
-cd ~ && rm -rf /tmp/plaga-step2 && unzip -o ~/Downloads/plaga-step2.zip -d /tmp/plaga-step2 && rsync -a --delete --exclude .git --exclude .godot /tmp/plaga-step2/ ~/plaga/ && cd ~/plaga && git add -A && git commit -m "Step 2: first person on foot, Rig enter/exit, pipe with hit zones, noise system, three infected types, town block" && git push
-
-Then reopen the project in Godot (it re-imports the new scripts) and press F5.
-
-OPTIONAL: run the tests on the Mac
+RUN THE TESTS (optional)
 cd ~/plaga && /Applications/Godot.app/Contents/MacOS/Godot --headless --path . res://tests/test_runner.tscn --fixed-fps 120 && /Applications/Godot.app/Contents/MacOS/Godot --headless --path . res://tests/step2_runner.tscn --fixed-fps 120
