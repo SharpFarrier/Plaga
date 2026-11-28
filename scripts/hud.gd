@@ -9,6 +9,7 @@ extends CanvasLayer
 ## Both: info chips, stuck hint, tuning panel (Tab / Options).
 
 signal reset_props_pressed
+signal new_game_pressed
 
 var car: RaycastVehicle
 var player: PlayerFP
@@ -50,6 +51,8 @@ var _toast: PanelContainer
 var _toast_l: Label
 var _toast_t := 0.0
 var _bags: Control
+var _clock: Label
+var _sleep_fade: ColorRect
 var _marker := 0.0
 var _marker_kill := false
 
@@ -77,7 +80,8 @@ func _ready() -> void:
 	chips.position = Vector2(14, 12)
 	chips.add_theme_constant_override("separation", 6)
 	root.add_child(chips)
-	chips.add_child(_chip("PLAGA · Step 3a", ACCENT))
+	chips.add_child(_chip("PLAGA · Step 3", ACCENT))
+	_clock = _chip_label(chips, "")
 	_mode = _chip_label(chips, "")
 	_pad = _chip_label(chips, "")
 	_fps = _chip_label(chips, "")
@@ -217,14 +221,19 @@ func _ready() -> void:
 
 	_dead = _card(Vector2.ZERO)
 	_dead.anchor_left = 0.5; _dead.anchor_right = 0.5; _dead.anchor_top = 0.4; _dead.anchor_bottom = 0.4
-	_dead.offset_left = -190; _dead.offset_right = 190
-	var dl := _label("You died. Your pockets dropped where you fell.\nYour backpack and the Rig are safe.", 15, DANGER)
+	_dead.offset_left = -230; _dead.offset_right = 230
+	var dl := _label("You died. Your pockets dropped where you fell.\nYou'll wake up in the safe house. Backpack and Rig are safe.", 15, DANGER)
 	dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_dead.add_child(dl)
 	_dead.visible = false
 	root.add_child(_dead)
 
 	_build_panel(root)
+	_sleep_fade = ColorRect.new()
+	_sleep_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_sleep_fade.color = Color(0.04, 0.05, 0.09, 0.0)
+	_sleep_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_sleep_fade)
 	if player:
 		player.got_sick.connect(func(): toast("The water was bad. You feel sick."))
 		player.hit_landed.connect(func(kind):
@@ -352,12 +361,22 @@ func _build_panel(root: Control) -> void:
 		DisplayServer.clipboard_set(Tune.as_json())
 		b_copy.text = "Copied")
 	b_props.pressed.connect(func(): reset_props_pressed.emit())
+	var b_new := Button.new()
+	b_new.text = "New game (deletes the save)"
+	col.add_child(b_new)
+	b_new.pressed.connect(func(): new_game_pressed.emit())
 
 func panel_open() -> bool:
 	return _panel.visible
 
 func toggle_panel() -> void:
 	_panel.visible = not _panel.visible
+
+## Fade the screen to dark (1) or back (0). Await it to wait for the fade.
+func fade(to: float, seconds: float) -> void:
+	var tw := create_tween()
+	tw.tween_property(_sleep_fade, "color:a", to, seconds)
+	await tw.finished
 
 func toast(text: String, seconds := 3.0) -> void:
 	_toast_l.text = text
@@ -386,6 +405,8 @@ func flash_damage(amount: float) -> void:
 
 func _process(dt: float) -> void:
 	_fps.text = "%d fps" % Engine.get_frames_per_second()
+	_clock.text = "Day %d · %s · %s" % [Clock.day, Clock.time_text(), Clock.part_of_day()]
+	_clock.add_theme_color_override("font_color", DANGER if Clock.night() > 0.5 else MUTED)
 	var pn := Controls.pad_name()
 	_pad.text = ("Controller: " + pn) if pn != "" else "Keyboard + mouse"
 	_mode.text = "On foot" if on_foot else "Driving the Rig"

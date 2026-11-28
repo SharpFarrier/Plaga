@@ -8,6 +8,8 @@ extends CharacterBody3D
 ## Reactions (2.1): every hit flashes and flinches it; the hit arm drops; a leg hit
 ## makes it stumble and fall into a crawl; a shove knocks it flat for a moment, and a
 ## swing at a downed one stomps it. Grey-box body built from boxes; faces -Z.
+## Night (3b): the cold wakes them. At night they see and hear further, move faster
+## and wander more. A torch at night makes you easy to spot.
 
 enum State { WANDER, INVESTIGATE, CHASE, SCREAM, STAGGER, DOWN, DEAD }
 
@@ -27,6 +29,12 @@ const ATTACK_COOLDOWN := 1.2
 const SENSE_RANGE := 2.2
 const LOSE_AFTER := 4.0
 const CAR_KILL_KMH := 28.0
+# at full night (Clock.night() == 1)
+const NIGHT_SIGHT := 0.35
+const NIGHT_HEARING := 0.3
+const NIGHT_SPEED := 0.25
+const NIGHT_WANDER := 0.6
+const TORCH_SIGHT := 1.6
 
 @export var kind := "shambler"
 ## Tests only: stand in place while wandering (no random walks).
@@ -117,7 +125,10 @@ func _target_player() -> Node3D:
 func can_see(p: Node3D) -> bool:
 	if t.sight <= 0.0 or p == null:
 		return false
-	var range_m: float = t.sight * (0.6 if p.crouching else 1.0)
+	var n := Clock.night()
+	var range_m: float = t.sight * (0.6 if p.crouching else 1.0) * (1.0 + NIGHT_SIGHT * n)
+	if n > 0.5 and p.get("torch_on"):
+		range_m *= TORCH_SIGHT
 	var to: Vector3 = p.global_position - global_position
 	if to.length() > range_m:
 		return false
@@ -133,7 +144,7 @@ func hear() -> Dictionary:
 	var best := {}
 	var best_ratio := 1.0
 	for e in NoiseBus.since(_last_noise_seq):
-		var reach: float = e.radius * t.hearing
+		var reach: float = e.radius * t.hearing * (1.0 + NIGHT_HEARING * Clock.night())
 		var d := global_position.distance_to(e.pos)
 		if d <= reach and d / reach < best_ratio:
 			best_ratio = d / reach
@@ -207,8 +218,9 @@ func _physics_process(dt: float) -> void:
 				_wander_wait -= dt
 				if _wander_wait <= 0.0:
 					var a := randf() * TAU
-					target_pos = home + Vector3(cos(a), 0, sin(a)) * randf_range(2.0, 8.0)
-					_wander_wait = randf_range(1.5, 4.0)
+					var roam := 1.0 + NIGHT_WANDER * 1.6 * Clock.night()
+					target_pos = home + Vector3(cos(a), 0, sin(a)) * randf_range(2.0, 8.0) * roam
+					_wander_wait = randf_range(1.5, 4.0) / roam
 			else:
 				move_to = target_pos
 		State.INVESTIGATE:
@@ -235,6 +247,7 @@ func _physics_process(dt: float) -> void:
 			move_to = last_known
 			_try_attack(p)
 
+	speed *= night_speed_k() if state != State.WANDER else (1.0 + NIGHT_WANDER * Clock.night())
 	if legs_broken:
 		speed *= 0.35
 	var hv := Vector3(velocity.x, 0, velocity.z)
@@ -253,6 +266,9 @@ func _physics_process(dt: float) -> void:
 	else:
 		velocity.y = -0.1
 	move_and_slide()
+
+func night_speed_k() -> float:
+	return 1.0 + NIGHT_SPEED * Clock.night()
 
 func _steer_dir(goal: Vector3, dt: float) -> Vector3:
 	var direct := Vector3(goal.x - global_position.x, 0, goal.z - global_position.z)

@@ -11,7 +11,7 @@ extends Node
 ##          Keyboard: WASD, mouse look, Shift sprint, Ctrl crouch, Space jump,
 ##          left click swing, right click shove, G throw, E/F interact.
 ##          Share/Back or D-pad up / I: inventory. D-pad left/right/down or 1/2/3: eat,
-##          drink, bandage. Hold Square/X or E to search.
+##          drink, bandage. Hold Square/X or E to search. R3 or L: torch.
 ## Both     Options/Start or Tab/Esc: tuning panel.  P: reset props.
 
 const DEADZONE := 0.12
@@ -36,6 +36,7 @@ func _ready() -> void:
 	_add_action("q_food", [KEY_1], [JOY_BUTTON_DPAD_LEFT])
 	_add_action("q_water", [KEY_2], [JOY_BUTTON_DPAD_RIGHT])
 	_add_action("q_bandage", [KEY_3], [JOY_BUTTON_DPAD_DOWN])
+	_add_action("torch", [KEY_L], [JOY_BUTTON_RIGHT_STICK])
 	_add_action("interact", [KEY_E, KEY_F], [JOY_BUTTON_X])
 	_add_action("f_jump", [KEY_SPACE], [JOY_BUTTON_A])
 	_add_action("f_crouch", [KEY_CTRL], [JOY_BUTTON_B])

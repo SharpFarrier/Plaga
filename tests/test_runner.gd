@@ -16,7 +16,9 @@ var parity: Array = []
 var _kb := {"thr": 0.0, "steer": 0.0}
 
 func _ready() -> void:
-	Tune.values = Tune.DEFAULTS.duplicate()   # tests never use saved slider values
+	Tune.values = Tune.DEFAULTS.duplicate()
+	SaveGame.path = "user://test_no_save.json"   # never load a real save in tests
+	SaveGame.erase()   # tests never use saved slider values
 	print("Physics engine: ", ProjectSettings.get_setting("physics/3d/physics_engine"), " · ticks/s ", Engine.physics_ticks_per_second)
 	await _run_all()
 	print("")

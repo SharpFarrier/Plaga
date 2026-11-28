@@ -9,6 +9,8 @@ const C := Town.CENTER
 
 func _ready() -> void:
 	Tune.values = Tune.DEFAULTS.duplicate()
+	SaveGame.path = "user://test_no_save.json"   # never load a real save in tests
+	SaveGame.erase()
 	main = load("res://scenes/main.tscn").instantiate()
 	add_child(main)
 	main.set_physics_process(false)   # we drive the player instead of the keyboard

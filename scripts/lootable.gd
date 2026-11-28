@@ -13,9 +13,10 @@ const TABLES := {
 	"shelf": [1.6, 8, 2, 4, [["scrap", 6, 5], ["fuel", 2, 1], ["bottle", 4, 2], ["bandage", 2, 1]]],
 	"body": [1.2, 4, 0, 2, [["food", 3, 1], ["bandage", 3, 1], ["bottle", 3, 1], ["scrap", 3, 2], ["dirty_water", 2, 1]]],
 	"bag": [0.0, 4, 0, 0, []],
+	"barrel": [0.6, 2, 0, 0, []],
 }
 const NAMES := {"cupboard": "cupboard", "fridge": "fridge", "car": "car boot", "shelf": "shelf",
-	"body": "body", "bag": "your dropped pockets"}
+	"body": "body", "bag": "your dropped pockets", "barrel": "rain barrel"}
 
 @export var kind := "cupboard"
 var inv: Inventory
@@ -31,12 +32,19 @@ func _ready() -> void:
 	if inv == null:
 		inv = Inventory.new(t[1], title())
 		_roll(t)
+		if kind == "barrel":
+			inv.add("dirty_water", 2)
 	if kind == "bag":
 		searched = true
 		remove_when_empty = true
 		add_to_group("bag")
 		_build_bag()
 	inv.changed.connect(_on_changed)
+
+## A stable name for this place, for saving (kind + position to the decimetre).
+func key() -> String:
+	var p := global_position
+	return "%s:%d,%d,%d" % [kind, roundi(p.x * 10), roundi(p.y * 10), roundi(p.z * 10)]
 
 func title() -> String:
 	return NAMES[kind].capitalize() if kind != "bag" else "Your dropped pockets"

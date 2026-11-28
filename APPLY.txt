@@ -1,64 +1,51 @@
-PLAGA — STEP 3a: ITEMS, STORAGE, HUNGER, WATER, FUEL
-====================================================
+PLAGA — STEP 3b: THE DAY, THE SAFE HOUSE, SAVING
+================================================
 
 WHAT'S NEW
 
-Things to find
-- Search cupboards, a fridge, the two wrecked cars' boots, a shelf on the garage
-  and every dead infected. Look at it and hold Square / E. Searching takes a
-  moment and makes a little noise (4 m). After that it opens instantly.
-- Items: canned food, clean water, dirty water, bandages, fuel cans, glass
-  bottles (to throw) and scrap metal. Each place always holds the same loot.
+Day and night
+- A full day and night takes 16 real minutes (one game hour = 40 s). A new game
+  starts at 08:00. The clock is in the top bar (it turns red at night).
+- The sun moves, dusk glows orange, and it's dark from about 20:30 to 05:30.
+- The cold wakes the infected. At night they see 35% further, hear 30% further,
+  move 25% faster and wander much more. The town is calm by day and dangerous
+  at night.
+- Torch: R3 or L. You'll want it at night, but it makes you easy to spot
+  (they see you from 60% further).
 
-Three places to keep things
-- Pockets (4 slots): quick to reach, but they drop where you die.
-- Backpack (12 slots): kept when you die.
-- The Rig (24 slots): stand behind it and press Square / E to open the boot.
-  Your death never touches it.
-- Inventory: Share / Back, D-pad up, or I.
-    Cross / click:          pick up, then put down (merges or swaps)
-    Square / right-click:   use
-    Triangle / Shift-click: send it across (into the cupboard / Rig, or out of it)
-    Circle / I / Esc:       close
-  The world keeps running while it's open, so check around you first.
+The safe house
+- West of where the Rig is parked, with its door facing the Rig. The infected
+  can't open doors, so with the door shut you're safe inside.
+- Stove: look at it with dirty water on you and press Square / E. Each bottle
+  takes 5 s to boil and becomes clean water. The stove makes some noise.
+- Rain barrel by the door: 2 dirty water, refilled every morning.
+- Bed: from 19:00 you can sleep until 07:00. Sleeping costs some food and
+  water, heals you if you're fed, and the sickness passes. By day you can only
+  rest. Sleeping and resting both SAVE the game. You can't sleep with
+  infected hunting you.
+- When you die, you wake up here.
 
-Staying alive
-- Hunger and water bars. On a 16-minute day, water runs out in 12 minutes and
-  hunger in 24. When either is empty you lose health; fed and watered you
-  slowly heal.
-- Quick use: D-pad left / 1 eat, D-pad right / 2 drink clean water,
-  D-pad down / 3 bandage.
-- Eating takes 1.4 s, drinking 1 s, a bandage 2 s. You're slowed, you can't
-  swing, and getting hit stops you (you keep the item).
-- Dirty water fills you up too, but there's a 40% chance it makes you sick for
-  2.5 minutes: slower, twice as thirsty, no healing. Boiling it comes in 3b.
+Saving
+- Saves when you sleep or rest. Loads automatically when you start the game.
+- Kept: day and time, your health, hunger, water and sickness, pockets,
+  backpack, where you stand, where the Rig is parked, its fuel and storage,
+  every place you've searched (and what's left), and the bags you dropped.
+- Not kept yet: the infected (the town fills up again) and bodies.
+- Tuning panel (Tab): "New game (deletes the save)".
 
-The Rig needs fuel
-- 35 L at the start, 60 L tank. Burns more on the throttle. Empty = it won't go.
-- A fuel can adds 20 L: open the Rig's boot and use the can there.
-- Fuel gauge on the dashboard.
-
-Dying
-- Your pockets drop as a glowing bag where you fell, with a marker on screen.
-  Die again before you get it back and both bags stay. An emptied bag disappears.
-- Your backpack and everything in the Rig are kept.
-
-Tuning (Tab): day length, hunger/water drain speed (0 turns it off), Rig fuel use.
-
-Controller change: Share / Back now opens the inventory (reset props is P or the
-button in the tuning panel).
-
-Tests: 32 new, all passing, plus 34/34 on-foot and 15/15 driving.
+Tests: 25 new, all passing, plus 32 (step 3a), 34 (on foot) and 15 (driving).
 
 FILES
-  new       scripts/items.gd, scripts/inventory.gd, scripts/lootable.gd,
-            scripts/inventory_ui.gd, tests/step3_runner.gd, tests/step3_runner.tscn
-  replaced  scripts/player.gd, scripts/main.gd, scripts/hud.gd, scripts/town.gd,
-            scripts/vehicle.gd, scripts/corpse.gd, scripts/controls.gd,
-            scripts/tune.gd, scripts/noise_bus.gd, README.md, APPLY.txt
+  new       scripts/clock.gd, scripts/safe_house.gd, scripts/save_game.gd,
+            tests/step3b_runner.gd, tests/step3b_runner.tscn
+  replaced  scripts/main.gd, scripts/player.gd, scripts/infected.gd,
+            scripts/hud.gd, scripts/lootable.gd, scripts/controls.gd,
+            scripts/noise_bus.gd, project.godot, tests/test_runner.gd,
+            tests/step2_runner.gd, tests/step3_runner.gd, tests/capture.gd,
+            README.md, APPLY.txt
 
 APPLY (zip in ~/Downloads, repo at ~/plaga)
-cd ~ && rm -rf /tmp/plaga-step3a && unzip -o ~/Downloads/plaga-step3a.zip -d /tmp/plaga-step3a && rsync -a --delete --exclude .git --exclude .godot /tmp/plaga-step3a/ ~/plaga/ && cd ~/plaga && git add -A && git commit -m "Step 3a: items and storage (pockets, backpack, Rig), searching, hunger, water, dirty water, fuel, death drops pockets" && git push
+cd ~ && rm -rf /tmp/plaga-step3b && unzip -o ~/Downloads/plaga-step3b.zip -d /tmp/plaga-step3b && rsync -a --delete --exclude .git --exclude .godot /tmp/plaga-step3b/ ~/plaga/ && cd ~/plaga && git add -A && git commit -m "Step 3b: day and night, infected wake in the cold, torch, safe house with stove, bed and rain barrel, sleeping and saving" && git push
 
 RUN THE TESTS (optional)
-cd ~/plaga && G=/Applications/Godot.app/Contents/MacOS/Godot && $G --headless --path . res://tests/test_runner.tscn --fixed-fps 120 && $G --headless --path . res://tests/step2_runner.tscn --fixed-fps 120 && $G --headless --path . res://tests/step3_runner.tscn --fixed-fps 120
+cd ~/plaga && G=/Applications/Godot.app/Contents/MacOS/Godot && $G --headless --path . res://tests/test_runner.tscn --fixed-fps 120 && $G --headless --path . res://tests/step2_runner.tscn --fixed-fps 120 && $G --headless --path . res://tests/step3_runner.tscn --fixed-fps 120 && $G --headless --path . res://tests/step3b_runner.tscn --fixed-fps 120

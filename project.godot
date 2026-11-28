@@ -22,6 +22,7 @@ Tune="*res://scripts/tune.gd"
 Controls="*res://scripts/controls.gd"
 NoiseBus="*res://scripts/noise_bus.gd"
 Sfx="*res://scripts/sfx.gd"
+Clock="*res://scripts/clock.gd"
 
 [display]
 

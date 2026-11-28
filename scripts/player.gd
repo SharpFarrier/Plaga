@@ -62,6 +62,9 @@ var sick := 0.0                   # seconds of sickness left
 ## What you're using right now: {id, t, total, inv, slot, target}; empty = nothing.
 var using := {}
 var rng := RandomNumberGenerator.new()
+var torch_on := false
+var torch: SpotLight3D
+const BOIL_TIME := 5.0
 var active := true
 var grabbed_timer := 0.0
 var noise_level := 0.0
@@ -110,6 +113,16 @@ func _ready() -> void:
 	cam.far = 1500.0
 	head.add_child(cam)
 	_build_pipe()
+	torch = SpotLight3D.new()
+	torch.light_color = Color(1.0, 0.95, 0.82)
+	torch.light_energy = 1.6
+	torch.spot_attenuation = 1.4
+	torch.spot_range = 28.0
+	torch.spot_angle = 26.0
+	torch.shadow_enabled = true
+	torch.position = Vector3(0.2, -0.15, 0)
+	torch.visible = false
+	cam.add_child(torch)
 	spawn_xf = global_transform
 	for e in START_POCKETS:
 		pockets.add(e[0], e[1])
@@ -260,6 +273,26 @@ func quick_use(id: String) -> bool:
 				return start_use(inv, i)
 	return false
 
+## Boil one dirty water at the stove (takes 5 s, the stove makes some noise).
+func start_boil() -> bool:
+	if not alive or not using.is_empty():
+		return false
+	for inv in [pockets, backpack]:
+		for i in inv.size():
+			var s = inv.get_slot(i)
+			if s != null and s.id == "dirty_water":
+				using = {"id": "dirty_water", "t": 0.0, "total": BOIL_TIME, "inv": inv, "slot": i, "target": null, "action": "boil", "noise_t": 0.0}
+				return true
+	return false
+
+func dirty_water_count() -> int:
+	return pockets.count("dirty_water") + backpack.count("dirty_water")
+
+func set_torch(on: bool) -> void:
+	torch_on = on
+	if torch:
+		torch.visible = on
+
 func cancel_use() -> void:
 	using = {}
 
@@ -270,10 +303,26 @@ func _tick_use(dt: float) -> void:
 	if using.is_empty():
 		return
 	using.t += dt
+	if using.get("action", "") == "boil":
+		using.noise_t -= dt
+		if using.noise_t <= 0.0:
+			using.noise_t = 1.0
+			make_noise("stove")
 	if using.t < using.total:
 		return
 	var u := using
 	using = {}
+	if u.get("action", "") == "boil":
+		var binv: Inventory = u.inv
+		var bs = binv.get_slot(u.slot)
+		if bs != null and bs.id == "dirty_water":
+			binv.take_one(u.slot)
+		elif binv.remove("dirty_water", 1) == 0:
+			return
+		if binv.add("water", 1) > 0:
+			(backpack if binv == pockets else pockets).add("water", 1)
+		used_item.emit("boil")
+		return
 	var inv: Inventory = u.inv
 	var s = inv.get_slot(u.slot)
 	if s == null or s.id != u.id:

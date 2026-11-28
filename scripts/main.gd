@@ -1,7 +1,9 @@
 extends Node3D
-## Step 3a scene: the arena + a town block with infected. You start on foot next to
-## the Rig. Search cupboards, cars and bodies, keep fed and watered, keep the Rig fuelled.
-## Die and your pockets drop as a bag where you fell (every bag stays until you pick it up).
+## Step 3 scene: the arena, a town block with infected, and the safe house by the start.
+## A new game starts at 08:00 next to the Rig. Search cupboards, cars and bodies, keep fed
+## and watered, keep the Rig fuelled, boil water at the stove, and get home before dark:
+## the cold wakes the infected. Sleep in the safe house bed to skip the night and save.
+## Die and your pockets drop as a bag where you fell; you wake up in the safe house.
 
 const DRIVER_DOOR := Vector3(-1.35, 0.0, -0.3)   # car-local, driver side (left)
 const ENTER_RANGE := 2.2
@@ -16,6 +18,11 @@ var cam: ChaseCamera
 var hud: Hud
 var arena: Arena
 var town: Town
+var safe_house: SafeHouse
+var env: Environment
+var sky_mat: ProceduralSkyMaterial
+var loaded_save := false
+var _sleeping := false
 var player: PlayerFP
 var sun: DirectionalLight3D
 var on_foot := true
@@ -36,6 +43,9 @@ func _ready() -> void:
 	town.name = "Town"
 	add_child(town)
 	town.bake_nav()
+	safe_house = SafeHouse.new()
+	safe_house.name = "SafeHouse"
+	add_child(safe_house)
 
 	car = RaycastVehicle.new()
 	car.name = "Rig"
@@ -51,6 +61,7 @@ func _ready() -> void:
 	player.transform = Transform3D(Basis.IDENTITY, Vector3(-2.6, 0.05, -14))
 	add_child(player)
 	player.died.connect(_on_player_died)
+	player.spawn_xf = safe_house.wake_transform()   # you wake up in the safe house
 
 	cam = ChaseCamera.new()
 	cam.target = car
@@ -65,10 +76,25 @@ func _ready() -> void:
 	player.damaged.connect(hud.flash_damage)
 	inv_ui = InventoryUI.new()
 	hud.get_child(0).add_child(inv_ui)
+	hud.new_game_pressed.connect(new_game)
 	inv_ui.closed.connect(func():
 		_ui_closed_frame = Engine.get_process_frames()
 		_update_mouse())
 	_set_on_foot(true)
+	Clock.reset()
+	loaded_save = SaveGame.load_into(self)
+	if loaded_save:
+		hud.toast("Day %d, %s. Welcome back." % [Clock.day, Clock.time_text()])
+	Clock.running = true
+	_update_light()
+
+func _exit_tree() -> void:
+	Clock.running = false
+
+func new_game() -> void:
+	SaveGame.erase()
+	Engine.time_scale = 1.0
+	get_tree().reload_current_scene()
 
 func _build_environment() -> void:
 	var env := Environment.new()
@@ -92,6 +118,8 @@ func _build_environment() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.8, 0.87, 0.93)
 	env.fog_density = 0.0015
+	self.env = env
+	sky_mat = sm
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -160,6 +188,85 @@ func _on_player_died() -> void:
 	_respawn_t = 3.0
 	inv_ui.close()
 	Lootable.drop_bag(self, player.global_position + Vector3(0, 0.02, 0), player.pockets)
+
+# ---------------------------------------------------------------- day and night
+const DAY_SKY_TOP := Color(0.38, 0.6, 0.86)
+const DAY_SKY_HOR := Color(0.8, 0.87, 0.93)
+const NIGHT_SKY_TOP := Color(0.03, 0.05, 0.11)
+const NIGHT_SKY_HOR := Color(0.1, 0.13, 0.2)
+const DUSK := Color(1.0, 0.62, 0.38)
+
+func _update_light() -> void:
+	var n := Clock.night()
+	var h := Clock.sun_height()
+	# dusk and dawn glow: strongest when the sun is near the horizon and it's half dark
+	var glow := clampf(1.0 - absf(n - 0.5) * 2.0, 0.0, 1.0)
+	if n < 0.6:
+		var elev := maxf(asin(clampf(h, -1.0, 1.0)), deg_to_rad(6.0))
+		var az := (Clock.hour - 12.0) / 12.0 * PI
+		sun.rotation = Vector3(-elev, -az - PI / 2.0, 0)
+		sun.light_color = Color(1, 0.96, 0.88).lerp(DUSK, glow)
+	else:
+		sun.rotation = Vector3(deg_to_rad(-40), deg_to_rad(30), 0)   # the moon
+		sun.light_color = Color(0.6, 0.7, 1.0)
+	sun.light_energy = lerpf(1.0, 0.14, n)
+	env.ambient_light_energy = lerpf(0.55, 0.14, n)
+	env.ambient_light_color = Color(0.86, 0.88, 0.9).lerp(Color(0.4, 0.47, 0.66), n)
+	sky_mat.sky_top_color = DAY_SKY_TOP.lerp(NIGHT_SKY_TOP, n)
+	sky_mat.sky_horizon_color = DAY_SKY_HOR.lerp(DUSK, glow * 0.6).lerp(NIGHT_SKY_HOR, n)
+	sky_mat.ground_horizon_color = Color(0.89, 0.94, 0.98).lerp(NIGHT_SKY_HOR, n)
+	sky_mat.ground_bottom_color = Color(0.75, 0.78, 0.8).lerp(Color(0.05, 0.06, 0.09), n)
+	sky_mat.sky_energy_multiplier = lerpf(0.8, 0.35, n)
+	env.fog_light_color = sky_mat.sky_horizon_color
+
+# ---------------------------------------------------------------- safe house
+func _looking_at(node: Node3D, reach: float) -> bool:
+	var to := node.global_position - player.eye_pos()
+	if to.length() > reach:
+		return false
+	var flat := Vector3(to.x, 0, to.z)
+	return flat.length() < 0.8 or player.look_dir().dot(to.normalized()) > 0.6
+
+## Infected hunting you nearby: no sleeping with those around.
+func threats_near(radius := 20.0) -> int:
+	var n := 0
+	for inf in get_tree().get_nodes_in_group("infected"):
+		if inf.is_alive() and (inf.state == Infected.State.CHASE or inf.state == Infected.State.SCREAM) \
+				and inf.global_position.distance_to(player.global_position) < radius:
+			n += 1
+	return n
+
+## Sleep until 07:00 (at night) or just rest (by day). Either way the game saves.
+## Sleeping costs food and water (at half the waking rate) and heals you if you're fed.
+func sleep() -> String:
+	if threats_near() > 0:
+		return "You can't sleep with infected hunting you."
+	var hours := 0.0
+	if Clock.can_sleep():
+		hours = Clock.sleep_to_morning()
+		var day_h := 24.0
+		player.hunger = maxf(0.0, player.hunger - 100.0 / (1.5 * day_h) * hours * 0.5 * Tune.g("drain"))
+		player.water = maxf(0.0, player.water - 100.0 / (0.75 * day_h) * hours * 0.5 * Tune.g("drain"))
+		if player.hunger > 0.0 and player.water > 0.0:
+			player.health = minf(100.0, player.health + hours * 4.0)
+		player.sick = 0.0
+	var ok := SaveGame.save(self)
+	_update_light()
+	if hours > 0.0:
+		return "Day %d, %s. You slept %d hours.%s" % [Clock.day, Clock.time_text(), int(round(hours)), " Saved." if ok else " (Couldn't save!)"]
+	return "Rested. Saved." if ok else "Couldn't save!"
+
+func _do_sleep() -> void:
+	_sleeping = true
+	var night := Clock.can_sleep()
+	if night:
+		await hud.fade(1.0, 0.6)
+	var msg := sleep()
+	if night:
+		await get_tree().create_timer(0.5).timeout
+		hud.fade(0.0, 0.8)
+	hud.toast(msg, 4.0)
+	_sleeping = false
 
 ## The searchable thing you're looking at and close to, or null.
 func looked_at_loot() -> Lootable:
@@ -253,12 +360,26 @@ func _process(dt: float) -> void:
 				hud.toast("No clean water. Drink dirty water from the inventory (risky).")
 		elif Input.is_action_just_pressed("q_bandage"):
 			player.quick_use("bandage")
+		if Input.is_action_just_pressed("torch"):
+			player.set_torch(not player.torch_on)
 		var door := looked_at_door()
 		var loot := looked_at_loot() if door == null else null
 		if door:
 			hud.prompt = ("Close door" if door.is_open else "Open door") + "   [ Square / E ]"
 			if Input.is_action_just_pressed("interact"):
 				door.toggle()
+		elif _looking_at(safe_house.stove, 2.0):
+			var n := player.dirty_water_count()
+			if n > 0:
+				hud.prompt = "Boil dirty water (%d)   [ Square / E ]" % n
+				if Input.is_action_just_pressed("interact"):
+					player.start_boil()
+			else:
+				hud.prompt = "Stove: bring dirty water to boil"
+		elif _looking_at(safe_house.bed, 2.2) and not _sleeping:
+			hud.prompt = ("Sleep until morning (saves)" if Clock.can_sleep() else "Rest (saves). You can sleep from 19:00") + "   [ Square / E ]"
+			if Input.is_action_just_pressed("interact"):
+				_do_sleep()
 		elif loot:
 			if loot.searched:
 				hud.prompt = "Open %s   [ Square / E ]" % loot.title().to_lower()
@@ -294,7 +415,7 @@ func _process(dt: float) -> void:
 		_search_t = 0.0
 	if not player.using.is_empty():
 		hud.progress = player.use_progress()
-		hud.progress_label = "Using " + Items.info(player.using.id).name.to_lower()
+		hud.progress_label = "Boiling water" if player.using.get("action", "") == "boil" else "Using " + Items.info(player.using.id).name.to_lower()
 	elif searching:
 		hud.progress_label = "Searching"
 	if not was_on_foot:
@@ -305,6 +426,8 @@ func _process(dt: float) -> void:
 			cam.snap()
 		if Input.is_action_just_pressed("camera"):
 			cam.cycle()
+
+	_update_light()
 
 	if car.global_position.y < -20.0:
 		car.reset_car(true)

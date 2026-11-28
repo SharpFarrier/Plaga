@@ -9,8 +9,8 @@ Survival on foot and behind the wheel in a world emptied by the infected. Solo, 
 | 2 | On foot meets the car (first person, get in/out, melee, noise, 3 infected types, a town block) | done |
 | 2.1 | Combat feel (instant swings, hit-stop, shake, sound, reactions, knock-downs and stomps) | done |
 | 3a | Items and storage (pockets, backpack, Rig), searching, hunger, water, dirty water, fuel, death drops your pockets | done |
-| 3b | The day: safe house, boiling water, sleeping, day and night, saving | next |
-| 4 | The Rig at risk (stash, theft, raider camp) | |
+| 3b | The day: safe house, boiling water, rain barrel, sleeping, day and night, torch, saving | done |
+| 4 | The Rig at risk (stash, theft, raider camp) | next |
 
 ## Layout
 - `scripts/vehicle.gd` — `RaycastVehicle`: raycast suspension, slip-angle tyres, friction circle, steering assist, traction control, gearbox. Faces -Z.
@@ -27,6 +27,10 @@ Survival on foot and behind the wheel in a world emptied by the infected. Solo, 
 - `scripts/inventory.gd` — `Inventory`: slots of stacks; add, remove, merge/swap, transfer.
 - `scripts/lootable.gd` — `Lootable`: cupboards, fridges, car boots, shelves, bodies and dropped bags; seeded loot tables.
 - `scripts/inventory_ui.gd` — `InventoryUI`: the inventory screen (pockets, backpack, and whatever you opened).
+- `scripts/clock.gd` — autoload `Clock`: time of day (16-minute days), night factor, dawn, sleeping.
+- `scripts/safe_house.gd` — `SafeHouse`: the room by the start with a door, stove, bed and rain barrel.
+- `scripts/save_game.gd` — `SaveGame`: saving on sleep, loading at start (`user://save_v1.json`).
+- `tests/step3b_runner.tscn` — step 3b tests: clock, night senses, torch, door, stove, barrel, sleeping, save/load, waking after death.
 - `tests/step3_runner.tscn` — step 3a tests: storage rules, using items, hunger/water timing, sickness, fuel, searching, the Rig's boot, death and bags.
 - `tests/capture.tscn` — renders the real scene at scripted moments and saves screenshots.
 
@@ -44,6 +48,7 @@ Survival on foot and behind the wheel in a world emptied by the infected. Solo, 
 | Search (hold) | Square / X | E or F |
 | Inventory | Share / Back or D-pad up | I |
 | Eat / drink / bandage | D-pad left / right / down | 1 / 2 / 3 |
+| Torch | R3 | L |
 | Driving | as step 1 (R2/L2, stick, Cross handbrake, Triangle reset, Circle camera) | as step 1 |
 | Tuning panel | Options / Start | Tab / Esc |
 
@@ -52,5 +57,6 @@ Survival on foot and behind the wheel in a world emptied by the infected. Solo, 
 godot --headless --path . res://tests/test_runner.tscn --fixed-fps 120
 godot --headless --path . res://tests/step2_runner.tscn --fixed-fps 120
 godot --headless --path . res://tests/step3_runner.tscn --fixed-fps 120
+godot --headless --path . res://tests/step3b_runner.tscn --fixed-fps 120
 ```
 On a Mac `godot` is `/Applications/Godot.app/Contents/MacOS/Godot`.

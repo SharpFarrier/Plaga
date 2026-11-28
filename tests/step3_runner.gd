@@ -8,6 +8,8 @@ var results: Array = []
 
 func _ready() -> void:
 	Tune.values = Tune.DEFAULTS.duplicate()
+	SaveGame.path = "user://test_no_save.json"   # never load a real save in tests
+	SaveGame.erase()
 	await _run_all()
 	var failed := results.filter(func(r): return not r.ok).size()
 	print("\n%d/%d passed" % [results.size() - failed, results.size()])
