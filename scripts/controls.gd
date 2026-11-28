@@ -1,0 +1,99 @@
+extends Node
+## Input for driving. Controller first (DualSense / Xbox via Godot's SDL mapping),
+## keyboard for testing. Actions are registered in code so nothing depends on a
+## hand-edited input map.
+##
+## Controller: R2 throttle, L2 brake/reverse, left stick steer, Cross/A or R1 handbrake,
+##             Triangle/Y reset, Circle/B camera, Options/Start tuning panel.
+## Keyboard:   W/S or arrows, A/D or arrows, Space/Shift handbrake, R reset, C camera, Tab tuning.
+
+const DEADZONE := 0.12
+const KB_STEER_RISE := 6.5
+const KB_STEER_RETURN := 10.0
+
+var _kb := {"thr": 0.0, "brk": 0.0, "steer": 0.0}
+var using_pad := false
+
+func _ready() -> void:
+	_add_action("reset", [KEY_R], [JOY_BUTTON_Y])
+	_add_action("camera", [KEY_C], [JOY_BUTTON_B])
+	_add_action("menu", [KEY_TAB, KEY_ESCAPE], [JOY_BUTTON_START])
+	_add_action("reset_props", [KEY_P], [JOY_BUTTON_BACK])
+
+func _add_action(action: String, keys: Array, buttons: Array) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	for k in keys:
+		var e := InputEventKey.new()
+		e.physical_keycode = k
+		InputMap.action_add_event(action, e)
+	for b in buttons:
+		var j := InputEventJoypadButton.new()
+		j.button_index = b
+		j.device = -1
+		InputMap.action_add_event(action, j)
+
+func pad_id() -> int:
+	var pads := Input.get_connected_joypads()
+	return pads[0] if pads.size() > 0 else -1
+
+func pad_name() -> String:
+	var id := pad_id()
+	if id < 0:
+		return ""
+	var n := Input.get_joy_name(id).to_lower()
+	if n.contains("dualsense") or n.contains("ps5") or n.contains("wireless controller"):
+		return "DualSense"
+	if n.contains("xbox"):
+		return "Xbox controller"
+	return "Controller"
+
+static func shape_stick(x: float) -> float:
+	var a := absf(x)
+	if a < DEADZONE:
+		return 0.0
+	return signf(x) * pow((a - DEADZONE) / (1.0 - DEADZONE), 1.45)
+
+func _key(codes: Array) -> bool:
+	for c in codes:
+		if Input.is_physical_key_pressed(c):
+			return true
+	return false
+
+## Returns {throttle 0..1, brake 0..1, steer -1..1 (+ = right), handbrake bool}
+func read_drive(dt: float) -> Dictionary:
+	var up := _key([KEY_W, KEY_UP])
+	var down := _key([KEY_S, KEY_DOWN])
+	var left := _key([KEY_A, KEY_LEFT])
+	var right := _key([KEY_D, KEY_RIGHT])
+	_kb.thr = clampf(_kb.thr + (6.0 if up else -10.0) * dt, 0.0, 1.0)
+	_kb.brk = clampf(_kb.brk + (6.0 if down else -10.0) * dt, 0.0, 1.0)
+	var st := (1.0 if right else 0.0) - (1.0 if left else 0.0)
+	if st != 0.0:
+		var rate := KB_STEER_RETURN if signf(_kb.steer) == -st else KB_STEER_RISE
+		_kb.steer = clampf(_kb.steer + st * rate * dt, -1.0, 1.0)
+	else:
+		_kb.steer -= signf(_kb.steer) * minf(absf(_kb.steer), KB_STEER_RETURN * dt)
+	var out := {
+		"throttle": _kb.thr, "brake": _kb.brk, "steer": _kb.steer,
+		"handbrake": _key([KEY_SPACE, KEY_SHIFT]),
+	}
+	if up or down or left or right:
+		using_pad = false
+
+	var id := pad_id()
+	if id >= 0:
+		var thr := Input.get_joy_axis(id, JOY_AXIS_TRIGGER_RIGHT)
+		var brk := Input.get_joy_axis(id, JOY_AXIS_TRIGGER_LEFT)
+		var steer := shape_stick(Input.get_joy_axis(id, JOY_AXIS_LEFT_X))
+		var hb := Input.is_joy_button_pressed(id, JOY_BUTTON_A) or Input.is_joy_button_pressed(id, JOY_BUTTON_RIGHT_SHOULDER)
+		if thr > 0.02 or brk > 0.02 or absf(steer) > 0.0 or hb:
+			using_pad = true
+		if using_pad:
+			out = {"throttle": thr, "brake": brk, "steer": steer, "handbrake": hb or out.handbrake}
+	return out
+
+func rumble(weak: float, strong: float, seconds: float) -> void:
+	var id := pad_id()
+	if id >= 0 and using_pad:
+		Input.start_joy_vibration(id, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), seconds)

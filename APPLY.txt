@@ -1,0 +1,67 @@
+PLAGA — STEP 1: THE CAR IN GODOT
+================================
+
+WHAT THIS IS
+A new Godot 4.6.3 project for Plaga. Step 1 ports the Rig's driving from the
+browser prototype (the Heist repo) into Godot, and proves it drives the same.
+
+What's in it
+- The Rig: the same raycast-suspension car model, rewritten in GDScript with
+  the same tuned numbers (suspension, slip-angle tyres, friction circle,
+  steering assist, traction control, extra gravity, air control, 6-speed auto).
+- The grey test arena, same layout as the prototype: kicker ramps, the plateau,
+  speed bumps and rumble strip, pillars, the drift ring, cones, crates, barrels
+  and the long straight.
+- Chase camera (Circle / C cycles chase, far chase, bonnet), FOV widens with
+  speed, shake on crashes.
+- Controller rumble on crashes and tyre slides.
+- HUD: speed, gear, rev bar, controller status, fps.
+- Tuning panel (Options / Tab): every slider from the prototype, saved between
+  runs, "Copy values" puts them on the clipboard as JSON.
+- Physics runs at 120 Hz with Jolt (Godot's built-in 3D physics engine).
+- Everything is built in code, so there are no fragile hand-made scenes yet.
+  Real scenes and models come with step 2.
+
+Not in step 1 (on purpose): sound, skid marks, smoke, split screen, on foot.
+
+HOW I CHECKED IT
+I ran Godot 4.6.3 headless here and drove the real car through the same
+scripted tests as the browser version. 15/15 pass, and every measured number
+is within 3% of the prototype:
+
+  metric                              browser    godot
+  0-100 km/h                          4.29 s     4.28 s
+  braking from 145 km/h               64.2 m     64.4 m
+  turn rate at 80 km/h, full steer    32.5 d/s   32.8 d/s
+  peak cornering grip                 1.41 g     1.39 g
+  flooring it mid-corner (drift)      2.4 deg    2.4 deg
+  kicker jump airtime                 1.09 s     1.13 s
+  bounces after a drop                1          1
+
+Also checked: settles on 4 wheels, runs straight, steering direction,
+handbrake drift without flipping, pillar crash, speed bumps, reverse.
+I also rendered the real scene on a scripted drive (software OpenGL with a
+virtual display) to check the car, arena, lighting, camera and HUD look right.
+
+Things I could NOT check here
+- How it feels with your hands on a controller, and the frame rate on your Mac
+  and iPad.
+- Rumble on a real DualSense.
+- The tests print one harmless Jolt warning ("job system exceeded the maximum
+  number of jobs") because they create and destroy many worlds very fast. It
+  does not appear when playing.
+
+SET UP (first time)
+1. On github.com create an EMPTY repo named  plaga  under SharpFarrier.
+2. Run the commands below (unzips to ~/plaga, next to kurukshetra-engine).
+3. Open Godot 4.6.3 > Import > choose ~/plaga/project.godot > Import & Edit.
+4. Press F5 (Run Project).
+   If the keyboard doesn't respond in the editor's embedded Game view, click the
+   Input button in the Game view toolbar (same as in Kurukshetra Engine), or run
+   it in a separate window.
+
+COMMANDS (one block)
+cd ~ && unzip -o ~/Downloads/plaga-step1.zip -d plaga && cd plaga && git init && git add -A && git commit -m "Step 1: Rig physics ported to Godot, test arena, chase camera, tuning panel, parity tests" && git branch -M main && git remote add origin https://github.com/SharpFarrier/plaga.git && git push -u origin main
+
+OPTIONAL: run the tests yourself on the Mac
+cd ~/plaga && /Applications/Godot.app/Contents/MacOS/Godot --headless --path . res://tests/test_runner.tscn --fixed-fps 120
