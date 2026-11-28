@@ -3,3 +3,4 @@ export_presets.cfg
 export/
 .DS_Store
 tests/shot_*.png
+tests/shot_*.png.import

@@ -65,10 +65,12 @@ func _build() -> void:
 	gmat.uv1_triplanar = true
 	gmat.uv1_scale = Vector3(0.1, 0.1, 0.1)
 	gmat.roughness = 1.0
-	gmat.metallic_specular = 0.2
+	gmat.metallic_specular = 0.0
 	gmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	gm.material = gmat
-	_static(gs, gm, Vector3(0, -0.5, 0)).name = "Ground"
+	var ground := _static(gs, gm, Vector3(0, -0.5, 0))
+	ground.name = "Ground"
+	ground.add_to_group("navsource")
 
 	var wall := Color(0.95, 0.71, 0.27)
 	_box(Vector3(HALF * 2, 3, 2), Vector3(0, 1.5, HALF), wall)

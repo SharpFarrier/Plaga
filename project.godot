@@ -20,6 +20,7 @@ config/icon="res://icon.svg"
 
 Tune="*res://scripts/tune.gd"
 Controls="*res://scripts/controls.gd"
+NoiseBus="*res://scripts/noise_bus.gd"
 
 [display]
 

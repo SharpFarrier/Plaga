@@ -1,25 +1,45 @@
 class_name Hud
 extends CanvasLayer
-## Light-theme HUD: top-left info chips, bottom-right speedometer, a stuck hint,
-## and the tuning panel (Tab / Start) with live sliders.
+## Light-theme HUD.
+## Driving: speedometer (speed, gear, revs).
+## On foot: crosshair, health bar, bottles, a noise meter (how far your last sound
+## carried), interaction prompt, red flash when hurt, and the death notice.
+## Both: info chips, stuck hint, tuning panel (Tab / Options).
 
 signal reset_props_pressed
 
 var car: RaycastVehicle
+var player: PlayerFP
+var on_foot := true
+var prompt := ""
+
 var _speed: Label
 var _gear: Label
 var _rpm: ProgressBar
+var _dash: PanelContainer
 var _pad: Label
 var _fps: Label
+var _mode: Label
 var _hint: PanelContainer
 var _panel: PanelContainer
 var _sliders := {}
+var _foot: Control
+var _health: ProgressBar
+var _health_l: Label
+var _bottles: Label
+var _noise: ProgressBar
+var _prompt: Label
+var _prompt_box: PanelContainer
+var _cross: Control
+var _flash: ColorRect
+var _dead: PanelContainer
 var upside_timer := 0.0
 
 const INK := Color(0.086, 0.125, 0.169)
 const MUTED := Color(0.365, 0.42, 0.47)
 const ACCENT := Color(0.18, 0.43, 0.93)
 const LINE := Color(0.875, 0.898, 0.922)
+const DANGER := Color(0.9, 0.28, 0.3)
 
 func _ready() -> void:
 	layer = 10
@@ -28,22 +48,29 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
+	_flash = ColorRect.new()
+	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash.color = Color(DANGER.r, DANGER.g, DANGER.b, 0.0)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_flash)
+
 	# top-left chips
 	var chips := HBoxContainer.new()
 	chips.position = Vector2(14, 12)
 	chips.add_theme_constant_override("separation", 6)
 	root.add_child(chips)
-	chips.add_child(_chip("PLAGA · Step 1 · the car", ACCENT))
+	chips.add_child(_chip("PLAGA · Step 2", ACCENT))
+	_mode = _chip_label(chips, "")
 	_pad = _chip_label(chips, "")
 	_fps = _chip_label(chips, "")
 
-	# speedometer
-	var dash := _card(Vector2(200, 0))
-	dash.anchor_left = 1.0; dash.anchor_right = 1.0; dash.anchor_top = 1.0; dash.anchor_bottom = 1.0
-	dash.offset_left = -218; dash.offset_right = -18; dash.offset_top = -96; dash.offset_bottom = -18
-	root.add_child(dash)
+	# speedometer (driving)
+	_dash = _card(Vector2(200, 0))
+	_dash.anchor_left = 1.0; _dash.anchor_right = 1.0; _dash.anchor_top = 1.0; _dash.anchor_bottom = 1.0
+	_dash.offset_left = -218; _dash.offset_right = -18; _dash.offset_top = -96; _dash.offset_bottom = -18
+	root.add_child(_dash)
 	var v := VBoxContainer.new()
-	dash.add_child(v)
+	_dash.add_child(v)
 	var row := HBoxContainer.new()
 	v.add_child(row)
 	_speed = _label("0", 44, INK)
@@ -56,17 +83,53 @@ func _ready() -> void:
 	row.add_child(sp)
 	_gear = _label("N", 26, ACCENT)
 	row.add_child(_gear)
-	_rpm = ProgressBar.new()
-	_rpm.show_percentage = false
-	_rpm.custom_minimum_size = Vector2(0, 7)
-	_rpm.max_value = 7200
-	var bg := StyleBoxFlat.new(); bg.bg_color = Color(0.91, 0.93, 0.95); bg.set_corner_radius_all(4)
-	var fg := StyleBoxFlat.new(); fg.bg_color = ACCENT; fg.set_corner_radius_all(4)
-	_rpm.add_theme_stylebox_override("background", bg)
-	_rpm.add_theme_stylebox_override("fill", fg)
+	_rpm = _bar(ACCENT, 7200)
 	v.add_child(_rpm)
 
-	# stuck hint
+	# on-foot widgets
+	_foot = Control.new()
+	_foot.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_foot)
+	_cross = Control.new()
+	_cross.set_anchors_preset(Control.PRESET_CENTER)
+	_cross.draw.connect(func():
+		_cross.draw_circle(Vector2.ZERO, 3.0, Color(1, 1, 1, 0.9))
+		_cross.draw_arc(Vector2.ZERO, 4.5, 0, TAU, 20, Color(0, 0, 0, 0.35), 1.2))
+	_foot.add_child(_cross)
+	var stats := _card(Vector2(240, 0))
+	stats.anchor_top = 1.0; stats.anchor_bottom = 1.0
+	stats.offset_left = 18; stats.offset_right = 258; stats.offset_top = -118; stats.offset_bottom = -18
+	_foot.add_child(stats)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 6)
+	stats.add_child(sv)
+	var hrow := HBoxContainer.new()
+	sv.add_child(hrow)
+	var hl := _label("Health", 13, MUTED)
+	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hrow.add_child(hl)
+	_health_l = _label("100", 13, INK)
+	hrow.add_child(_health_l)
+	_health = _bar(Color(0.2, 0.65, 0.4), 100)
+	sv.add_child(_health)
+	var nrow := HBoxContainer.new()
+	sv.add_child(nrow)
+	var nl := _label("Noise", 13, MUTED)
+	nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nrow.add_child(nl)
+	_bottles = _label("Bottles 5", 13, INK)
+	nrow.add_child(_bottles)
+	_noise = _bar(Color(0.95, 0.6, 0.2), 26)
+	sv.add_child(_noise)
+	_prompt_box = _card(Vector2.ZERO)
+	_prompt_box.anchor_left = 0.5; _prompt_box.anchor_right = 0.5; _prompt_box.anchor_top = 0.62; _prompt_box.anchor_bottom = 0.62
+	_prompt_box.offset_left = -130; _prompt_box.offset_right = 130
+	_prompt = _label("", 15, INK)
+	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt_box.add_child(_prompt)
+	root.add_child(_prompt_box)
+
 	_hint = _card(Vector2.ZERO)
 	_hint.anchor_left = 0.5; _hint.anchor_right = 0.5; _hint.anchor_top = 0.25; _hint.anchor_bottom = 0.25
 	_hint.offset_left = -170; _hint.offset_right = 170
@@ -74,7 +137,27 @@ func _ready() -> void:
 	_hint.visible = false
 	root.add_child(_hint)
 
+	_dead = _card(Vector2.ZERO)
+	_dead.anchor_left = 0.5; _dead.anchor_right = 0.5; _dead.anchor_top = 0.4; _dead.anchor_bottom = 0.4
+	_dead.offset_left = -150; _dead.offset_right = 150
+	var dl := _label("You died. Back at the start in a moment.", 15, DANGER)
+	dl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_dead.add_child(dl)
+	_dead.visible = false
+	root.add_child(_dead)
+
 	_build_panel(root)
+
+func _bar(color: Color, max_v: float) -> ProgressBar:
+	var b := ProgressBar.new()
+	b.show_percentage = false
+	b.custom_minimum_size = Vector2(0, 7)
+	b.max_value = max_v
+	var bg := StyleBoxFlat.new(); bg.bg_color = Color(0.91, 0.93, 0.95); bg.set_corner_radius_all(4)
+	var fg := StyleBoxFlat.new(); fg.bg_color = color; fg.set_corner_radius_all(4)
+	b.add_theme_stylebox_override("background", bg)
+	b.add_theme_stylebox_override("fill", fg)
+	return b
 
 func _card(min_size: Vector2) -> PanelContainer:
 	var p := PanelContainer.new()
@@ -166,7 +249,9 @@ func _build_panel(root: Control) -> void:
 		var fmt := func(x: float) -> String:
 			return ("%.2f" % x) if step < 0.1 else (("%.1f" % x) if step < 1.0 else ("%d" % int(round(x))))
 		val_l.text = fmt.call(sl.value)
-		sl.value_changed.connect(func(x): Tune.set_value(key, x); val_l.text = fmt.call(x))
+		sl.value_changed.connect(func(x):
+			Tune.set_value(key, x)
+			val_l.text = fmt.call(x))
 		_sliders[key] = {"slider": sl, "label": val_l, "fmt": fmt}
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 8)
@@ -185,22 +270,42 @@ func _build_panel(root: Control) -> void:
 		b_copy.text = "Copied")
 	b_props.pressed.connect(func(): reset_props_pressed.emit())
 
+func panel_open() -> bool:
+	return _panel.visible
+
 func toggle_panel() -> void:
 	_panel.visible = not _panel.visible
 
+func flash_damage(amount: float) -> void:
+	_flash.color.a = clampf(_flash.color.a + amount / 40.0, 0.0, 0.55)
+
 func _process(dt: float) -> void:
-	if car == null:
-		return
-	_speed.text = str(int(round(absf(car.speed) * 3.6)))
-	if car.gear == -1:
-		_gear.text = "R"
-	elif absf(car.speed) < 0.5 and car.throttle_applied < 0.05:
-		_gear.text = "N"
-	else:
-		_gear.text = str(car.gear)
-	_rpm.value = car.rpm
-	var pn := Controls.pad_name()
-	_pad.text = ("Controller: " + pn) if pn != "" else "Keyboard · connect a controller"
 	_fps.text = "%d fps" % Engine.get_frames_per_second()
-	upside_timer = upside_timer + dt if car.is_upside_down() else 0.0
+	var pn := Controls.pad_name()
+	_pad.text = ("Controller: " + pn) if pn != "" else "Keyboard + mouse"
+	_mode.text = "On foot" if on_foot else "Driving the Rig"
+	_flash.color.a = maxf(0.0, _flash.color.a - dt * 0.9)
+	_dash.visible = not on_foot
+	_foot.visible = on_foot
+	_prompt_box.visible = prompt != ""
+	_prompt.text = prompt
+	if car and not on_foot:
+		_speed.text = str(int(round(absf(car.speed) * 3.6)))
+		if car.gear == -1:
+			_gear.text = "R"
+		elif absf(car.speed) < 0.5 and car.throttle_applied < 0.05:
+			_gear.text = "N"
+		else:
+			_gear.text = str(car.gear)
+		_rpm.value = car.rpm
+		upside_timer = upside_timer + dt if car.is_upside_down() else 0.0
+	else:
+		upside_timer = 0.0
 	_hint.visible = upside_timer > 1.2
+	if player:
+		_health.value = player.health
+		_health_l.text = str(int(ceil(player.health)))
+		_noise.value = player.noise_level
+		_bottles.text = "Bottles %d" % player.bottles
+		_dead.visible = not player.alive
+		_cross.queue_redraw()

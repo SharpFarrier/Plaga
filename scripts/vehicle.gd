@@ -61,7 +61,7 @@ const WHEEL_LAYOUT := [
 func _ready() -> void:
 	spawn_transform = global_transform
 	collision_layer = LAYER_VEHICLES
-	collision_mask = LAYER_WORLD | LAYER_VEHICLES | LAYER_PROPS
+	collision_mask = LAYER_WORLD | LAYER_VEHICLES | LAYER_PROPS | Layers.CORPSE
 	continuous_cd = true
 	can_sleep = false
 	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
