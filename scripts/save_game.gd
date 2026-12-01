@@ -1,13 +1,17 @@
 class_name SaveGame
-## Saving and loading. The game saves when you sleep or rest in the safe house bed.
-## What's kept: the day and time, you (health, hunger, water, sickness, pockets,
-## backpack, where you stand), the Rig (where it's parked, fuel, its storage), every
-## place you've searched and what's left in it, and the bags you dropped.
-## Not kept yet: the infected (the town fills up again when you load) and bodies.
+## Saving and loading. The game saves when you sleep or rest in a safe house bed, and
+## when you arrive in another city.
+## What's kept: the day and time, which city you're in, the story so far and the tips
+## Rafa has given, player 1 (health, hunger, water, sickness, pockets, backpack, where
+## you stand), Rafa, every vehicle of yours wherever it's parked (fuel, storage, stolen
+## or not, which one is the Rig), and for each city every place you've searched (and
+## what's left), the bags you dropped, and the junk wreck's progress.
+## Not kept: the infected and raiders (they come back when you load), bodies, and
+## player 2 (drop-in).
 
-const VERSION := 1
+const VERSION := 2
 ## Tests point this somewhere else so they never touch a real save.
-static var path := "user://save_v1.json"
+static var path := "user://save_v2.json"
 
 static func exists() -> bool:
 	return FileAccess.file_exists(path)
@@ -18,30 +22,30 @@ static func erase() -> void:
 
 static func save(main: Node) -> bool:
 	var p: PlayerFP = main.player
-	var car: RaycastVehicle = main.car
-	var loot := {}
-	var bags := []
-	for l in main.get_tree().get_nodes_in_group("lootable"):
-		if l.kind == "body" or l.is_queued_for_deletion():
-			continue
-		if l.kind == "bag":
-			bags.append({"pos": _v3(l.global_position), "slots": _inv(l.inv)})
-		else:
-			loot[l.key()] = {"searched": l.searched, "slots": _inv(l.inv)}
+	var cities: Dictionary = main.city_states.duplicate(true)
+	cities[main.city.id] = main.capture_city_state()
+	var vehicles := []
+	for r in main.vehicle_records:
+		vehicles.append(r)
+	for v in main.owned_vehicles():
+		vehicles.append(main.vehicle_record(v, main.city.id))
+	var comp := {}
+	if main.companion:
+		var c: Companion = main.companion
+		comp = {"health": c.health, "down": c.is_down()}
 	var data := {
 		"version": VERSION,
 		"day": Clock.day, "hour": Clock.hour,
+		"city": main.city.id,
+		"story": {"flags": main.story.flags, "tips": main.story.tips},
 		"player": {
-			"pos": _v3(p.global_position), "yaw": p.rotation.y,
+			"pos": _v3(p.global_position if main.on_foot else main.slots[0].pos() + Vector3(0, -0.5, 0)), "yaw": p.rotation.y,
 			"health": p.health, "hunger": p.hunger, "water": p.water, "sick": p.sick,
 			"pockets": _inv(p.pockets), "backpack": _inv(p.backpack),
 		},
-		"rig": {
-			"pos": _v3(car.global_position), "basis": _basis(car.global_transform.basis),
-			"fuel": car.fuel, "storage": _inv(car.storage),
-		},
-		"loot": loot,
-		"bags": bags,
+		"companion": comp,
+		"vehicles": vehicles,
+		"cities": cities,
 	}
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
@@ -61,6 +65,39 @@ static func load_into(main: Node) -> bool:
 		return false
 	Clock.day = int(data.day)
 	Clock.hour = float(data.hour)
+	main.story.flags = data.story.flags
+	main.story.tips = data.story.tips
+	main.city_states = data.cities.duplicate(true)
+	# replace the fresh vehicles with the saved ones
+	for v in main.owned_vehicles():
+		main.vehicles_node.remove_child(v)
+		v.queue_free()
+	main.car = null
+	main.outrider = null
+	main.vehicle_records = data.vehicles.duplicate(true)
+	var cid: String = data.city
+	if main.city.id != cid:
+		main._load_city(cid)
+	else:
+		main.city_states.erase(cid)
+		if data.cities.has(cid):
+			main.apply_city_state(data.cities[cid])
+		var keep := []
+		for r in main.vehicle_records:
+			if r.city == cid:
+				var v: RaycastVehicle = main._vehicle_from_record(r)
+				if r.uid == "outrider_1":
+					main.outrider = v
+			else:
+				keep.append(r)
+		main.vehicle_records = keep
+	main.city_states.erase(cid)
+	if main.car == null:
+		# the Rig is in another city (shouldn't happen): give a fresh one at the safe house
+		main.car = main._make_vehicle("rig", "rig_1", main.city.safe_house.wake_transform().translated(Vector3(8, 1, 0)))
+	for s in main.slots:
+		s.cam.target = main.car
+		s.hud.car = main.car
 	var p: PlayerFP = main.player
 	var pd: Dictionary = data.player
 	p.global_position = _to_v3(pd.pos)
@@ -71,22 +108,11 @@ static func load_into(main: Node) -> bool:
 	p.sick = float(pd.sick)
 	_fill(p.pockets, pd.pockets)
 	_fill(p.backpack, pd.backpack)
-	var car: RaycastVehicle = main.car
-	var rd: Dictionary = data.rig
-	car.global_transform = Transform3D(_to_basis(rd.basis), _to_v3(rd.pos))
-	car.linear_velocity = Vector3.ZERO
-	car.angular_velocity = Vector3.ZERO
-	car.fuel = float(rd.fuel)
-	_fill(car.storage, rd.storage)
-	var loot: Dictionary = data.loot
-	for l in main.get_tree().get_nodes_in_group("lootable"):
-		if loot.has(l.key()):
-			l.searched = bool(loot[l.key()].searched)
-			_fill(l.inv, loot[l.key()].slots)
-	for b in data.bags:
-		var tmp := Inventory.new(b.slots.size())
-		_fill(tmp, b.slots)
-		Lootable.drop_bag(main, _to_v3(b.pos), tmp)
+	if main.companion and not data.companion.is_empty():
+		main.companion.global_position = p.global_position + Vector3(1.5, 0.05, 1.0)
+		main.companion.health = float(data.companion.health)
+		if bool(data.companion.down):
+			main.companion.revive()
 	return true
 
 static func _inv(inv: Inventory) -> Array:

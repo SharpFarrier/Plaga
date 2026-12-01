@@ -63,6 +63,8 @@ var sick := 0.0                   # seconds of sickness left
 var using := {}
 var rng := RandomNumberGenerator.new()
 var torch_on := false
+## Player 2's controller (-1 = player 1: Controls decides).
+var pad_device := -1
 var torch: SpotLight3D
 const BOIL_TIME := 5.0
 var active := true
@@ -437,7 +439,7 @@ func _impact_fx(point: Vector3, dir: Vector3, part: String, killed: bool) -> voi
 	hit_stop(ms / 1000.0)
 	_shake = minf(1.0, _shake + (0.9 if killed else 0.55) * Tune.g("hit_shake"))
 	_kick.x -= deg_to_rad(2.2 if killed else 1.4)
-	Controls.rumble(0.6, 1.0 if killed else 0.7, 0.16 if killed else 0.1)
+	_rumble(0.6, 1.0 if killed else 0.7, 0.16 if killed else 0.1)
 	hit_landed.emit("kill" if killed else ("limb" if part == "arms" or part == "legs" else "hit"))
 
 ## Freeze the world for a moment so a hit lands with weight.
@@ -500,7 +502,7 @@ func stomp(inf: Infected) -> void:
 	_spray(point, Vector3.UP, 30)
 	hit_stop(Tune.g("kill_stop_ms") / 1000.0)
 	_shake = minf(1.0, _shake + 1.0 * Tune.g("hit_shake"))
-	Controls.rumble(0.8, 1.0, 0.2)
+	_rumble(0.8, 1.0, 0.2)
 	hit_landed.emit("kill")
 
 func shove() -> int:
@@ -521,7 +523,7 @@ func shove() -> int:
 	if n > 0:
 		Sfx.play("shove", eye_pos() + fwd, -2.0)
 		_shake = minf(1.0, _shake + 0.3 * Tune.g("hit_shake"))
-		Controls.rumble(0.4, 0.5, 0.12)
+		_rumble(0.4, 0.5, 0.12)
 	return n
 
 func throw_bottle() -> bool:
@@ -535,6 +537,12 @@ func throw_bottle() -> bool:
 	b.angular_velocity = Vector3(randf() * 10, randf() * 10, 0)
 	return true
 
+func _rumble(weak: float, strong: float, seconds: float) -> void:
+	if pad_device >= 0:
+		Input.start_joy_vibration(pad_device, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), seconds)
+	else:
+		Controls.rumble(weak, strong, seconds)
+
 func take_damage(amount: float) -> void:
 	if not alive:
 		return
@@ -542,7 +550,7 @@ func take_damage(amount: float) -> void:
 	damaged.emit(amount)
 	using = {}
 	_shake = minf(1.0, _shake + 0.5)
-	Controls.rumble(0.6, 0.9, 0.18)
+	_rumble(0.6, 0.9, 0.18)
 	if health <= 0.0:
 		health = 0.0
 		alive = false

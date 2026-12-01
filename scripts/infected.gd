@@ -9,7 +9,10 @@ extends CharacterBody3D
 ## makes it stumble and fall into a crawl; a shove knocks it flat for a moment, and a
 ## swing at a downed one stomps it. Grey-box body built from boxes; faces -Z.
 ## Night (3b): the cold wakes them. At night they see and hear further, move faster
-## and wander more. A torch at night makes you easy to spot.
+## and wander more. A torch at night makes you easy to spot. As winter nears the cold
+## keeps them awake even by day (Clock.wake()).
+## Raiders (step 4) reuse this body and these senses, plus a job: somewhere to walk to
+## (job_target) when they aren't chasing anyone.
 
 enum State { WANDER, INVESTIGATE, CHASE, SCREAM, STAGGER, DOWN, DEAD }
 
@@ -20,7 +23,11 @@ const TYPES := {
 		"skin": Color(0.72, 0.72, 0.66), "cloth": Color(0.4, 0.42, 0.46), "height": 1.06},
 	"runner": {"wander": 1.2, "chase": 6.8, "sight": 0.0, "fov": 0.0, "hearing": 1.9, "hp": 70.0,
 		"skin": Color(0.45, 0.2, 0.18), "cloth": Color(0.15, 0.14, 0.14), "height": 0.96},
+	# not infected: people who take what you have. Same hit zones, hit harder, never grab.
+	"raider": {"wander": 1.1, "chase": 4.4, "sight": 30.0, "fov": 140.0, "hearing": 1.1, "hp": 130.0,
+		"skin": Color(0.74, 0.57, 0.45), "cloth": Color(0.38, 0.3, 0.2), "height": 1.02},
 }
+const RAIDER_HIT := 16.0
 const PART_NAMES := ["head", "torso", "arms", "arms", "legs", "legs"]
 const GRAB_RANGE := 1.35
 const GRAB_DAMAGE := 14.0
@@ -73,6 +80,9 @@ var _flinch_vel := Vector3.ZERO
 var _col: CollisionShape3D
 var _shape: CapsuleShape3D
 var player_ref: Node3D = null
+## Raiders: where to walk when not chasing (Vector3.INF = no job), and how fast.
+var job_target := Vector3.INF
+var job_speed := 2.5
 
 func _ready() -> void:
 	t = TYPES[kind]
@@ -125,9 +135,9 @@ func _target_player() -> Node3D:
 func can_see(p: Node3D) -> bool:
 	if t.sight <= 0.0 or p == null:
 		return false
-	var n := Clock.night()
+	var n := Clock.wake() if kind != "raider" else 0.0
 	var range_m: float = t.sight * (0.6 if p.crouching else 1.0) * (1.0 + NIGHT_SIGHT * n)
-	if n > 0.5 and p.get("torch_on"):
+	if Clock.night() > 0.5 and p.get("torch_on"):
 		range_m *= TORCH_SIGHT
 	var to: Vector3 = p.global_position - global_position
 	if to.length() > range_m:
@@ -144,7 +154,9 @@ func hear() -> Dictionary:
 	var best := {}
 	var best_ratio := 1.0
 	for e in NoiseBus.since(_last_noise_seq):
-		var reach: float = e.radius * t.hearing * (1.0 + NIGHT_HEARING * Clock.night())
+		if kind == "raider" and (e.kind == "engine" or e.kind == "shout"):
+			continue    # their own trucks and their own shouting
+		var reach: float = e.radius * t.hearing * (1.0 + NIGHT_HEARING * (Clock.wake() if kind != "raider" else 0.0))
 		var d := global_position.distance_to(e.pos)
 		if d <= reach and d / reach < best_ratio:
 			best_ratio = d / reach
@@ -158,6 +170,8 @@ func _perceive() -> void:
 	var close := p != null and global_position.distance_to(p.global_position) < SENSE_RANGE
 	var heard := hear()
 	if saw or close:
+		if kind == "raider" and saw and state != State.CHASE:
+			NoiseBus.emit_kind(global_position, "shout")
 		if state != State.CHASE and state != State.SCREAM and kind == "watcher" and saw:
 			state = State.SCREAM
 			_scream = 1.2
@@ -212,13 +226,17 @@ func _physics_process(dt: float) -> void:
 			if _scream <= 0.0:
 				state = State.CHASE
 		State.WANDER:
-			if hold:
+			if job_target != Vector3.INF:
+				if Vector2(job_target.x - global_position.x, job_target.z - global_position.z).length() > 0.8:
+					move_to = job_target
+					speed = job_speed
+			elif hold:
 				pass
 			elif global_position.distance_to(target_pos) < 1.0:
 				_wander_wait -= dt
 				if _wander_wait <= 0.0:
 					var a := randf() * TAU
-					var roam := 1.0 + NIGHT_WANDER * 1.6 * Clock.night()
+					var roam := 1.0 + NIGHT_WANDER * 1.6 * _wake()
 					target_pos = home + Vector3(cos(a), 0, sin(a)) * randf_range(2.0, 8.0) * roam
 					_wander_wait = randf_range(1.5, 4.0) / roam
 			else:
@@ -247,7 +265,8 @@ func _physics_process(dt: float) -> void:
 			move_to = last_known
 			_try_attack(p)
 
-	speed *= night_speed_k() if state != State.WANDER else (1.0 + NIGHT_WANDER * Clock.night())
+	if job_target == Vector3.INF:
+		speed *= night_speed_k() if state != State.WANDER else (1.0 + NIGHT_WANDER * _wake())
 	if legs_broken:
 		speed *= 0.35
 	var hv := Vector3(velocity.x, 0, velocity.z)
@@ -268,7 +287,11 @@ func _physics_process(dt: float) -> void:
 	move_and_slide()
 
 func night_speed_k() -> float:
-	return 1.0 + NIGHT_SPEED * Clock.night()
+	return 1.0 + NIGHT_SPEED * _wake()
+
+## How awake the cold makes them (raiders don't care).
+func _wake() -> float:
+	return 0.0 if kind == "raider" else Clock.wake()
 
 func _steer_dir(goal: Vector3, dt: float) -> Vector3:
 	var direct := Vector3(goal.x - global_position.x, 0, goal.z - global_position.z)
@@ -300,6 +323,12 @@ func _try_attack(p: Node3D) -> void:
 	var to := p.global_position - global_position
 	var flat := Vector2(to.x, to.z).length()
 	if absf(to.y) > 1.3:
+		return
+	if kind == "raider":
+		if flat < 1.7 and not legs_broken:
+			_attack_cd = 1.1
+			p.take_damage(RAIDER_HIT if not arms_broken else RAIDER_HIT * 0.4)
+			Sfx.play("thud", p.global_position + Vector3.UP, -4.0, 0.9)
 		return
 	if legs_broken:
 		if flat < 1.0:
@@ -390,6 +419,8 @@ func _check_vehicles() -> void:
 		var local: Vector3 = car.global_transform.affine_inverse() * (global_position + Vector3(0, 0.9, 0))
 		if absf(local.x) > 1.2 or absf(local.z) > 2.5 or absf(local.y) > 1.6:
 			continue
+		if Vector2(car.linear_velocity.x, car.linear_velocity.z).length() < 1.5:
+			continue      # walking into a parked car isn't being hit by one
 		var rel: Vector3 = car.linear_velocity - velocity
 		var hs := Vector2(rel.x, rel.z).length()
 		if hs < 1.0:
@@ -493,15 +524,26 @@ func _build_body() -> void:
 	# order matches PART_NAMES: head, torso, arm L, arm R, leg L, leg R
 	_part(_body, hitbox, "sphere", Vector3(0.16, 0, 0), Vector3(0, 1.6, 0), Vector3.ZERO, skin)
 	_part(_body, hitbox, "box", Vector3(0.44, 0.6, 0.26), Vector3(0, 1.17, 0), Vector3.ZERO, cloth)
+	if kind == "raider":
+		_arm_target = [deg_to_rad(12), deg_to_rad(35)]
 	for sx in [-0.29, 0.29]:
 		var arm := Node3D.new()
 		arm.position = Vector3(sx, 1.42, 0)
-		arm.rotation.x = deg_to_rad(80)
+		arm.rotation.x = _arm_target[0 if sx < 0 else 1]
 		_body.add_child(arm)
 		_arms.append(arm)
 		_part(arm, hitbox, "box", Vector3(0.11, 0.6, 0.11), Vector3(0, -0.28, 0), Vector3.ZERO, skin)
 	for sx in [-0.12, 0.12]:
 		_part(_body, hitbox, "box", Vector3(0.16, 0.86, 0.16), Vector3(sx, 0.43, 0), Vector3.ZERO, cloth)
+	if kind == "raider":
+		# a bat in the right hand and a scarf over the face
+		var wood := StandardMaterial3D.new()
+		wood.albedo_color = Color(0.5, 0.36, 0.22)
+		var bat := _mesh(_arms[1], "box", Vector3(0.07, 0.75, 0.07), Vector3(0, -0.75, -0.2), wood, Vector3(-1.2, 0, 0))
+		bat.name = "Bat"
+		var scarf := StandardMaterial3D.new()
+		scarf.albedo_color = Color(0.62, 0.15, 0.12)
+		_mesh(_body, "box", Vector3(0.3, 0.12, 0.06), Vector3(0, 1.53, -0.15), scarf)
 	if kind == "watcher":
 		var em := StandardMaterial3D.new()
 		em.albedo_color = Color(1, 1, 0.92)

@@ -21,6 +21,10 @@ const LINE := Color(0.875, 0.898, 0.922)
 const SLOT_BG := Color(0.955, 0.962, 0.97)
 
 var player: PlayerFP
+## Which controller drives this screen: -1 = any (player 1 alone), otherwise only that
+## device. `keyboard` = keyboard and mouse work here too (player 1).
+var pad_device := -1
+var keyboard := true
 var other: Inventory = null
 var rig: Node = null              # the vehicle, when the right side is the Rig's boot
 
@@ -248,6 +252,10 @@ func _input(e: InputEvent) -> void:
 	if not visible:
 		return
 	var handled := true
+	if e is InputEventJoypadButton and pad_device >= 0 and e.device != pad_device:
+		return
+	if (e is InputEventKey or e is InputEventMouse) and not keyboard:
+		return
 	if e is InputEventJoypadButton and e.pressed:
 		match e.button_index:
 			JOY_BUTTON_DPAD_LEFT: move_cursor(Vector2.LEFT)
@@ -282,7 +290,7 @@ func _process(dt: float) -> void:
 		close()
 		return
 	# left stick navigation with repeat
-	var id := Controls.pad_id()
+	var id := pad_device if pad_device >= 0 else Controls.pad_id()
 	if id >= 0:
 		var v := Vector2(Input.get_joy_axis(id, JOY_AXIS_LEFT_X), Input.get_joy_axis(id, JOY_AXIS_LEFT_Y))
 		_repeat -= dt
@@ -327,7 +335,7 @@ func _refresh() -> void:
 		_detail_sub.text = "Empty slot"
 	if not player.using.is_empty():
 		_detail_sub.text = "Using %s…  %d%%" % [Items.info(player.using.id).name, int(player.use_progress() * 100.0)]
-	var pad := Controls.using_pad
+	var pad := Controls.using_pad or pad_device >= 0
 	if pad:
 		_hint.text = "Cross: pick up / put down    Square: use    Triangle: send across    Circle: close"
 	else:

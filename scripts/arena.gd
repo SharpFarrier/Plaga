@@ -5,6 +5,7 @@ extends Node3D
 ## a barrel line and a long straight. Built in code so tests can use it headless.
 
 const HALF := 260.0
+const ROAD_X := -155.0      # the road north out of Larkfield passes the wall here
 
 var props: Array = []   # [{body, home: Transform3D}]
 
@@ -74,7 +75,11 @@ func _build() -> void:
 
 	var wall := Color(0.95, 0.71, 0.27)
 	_box(Vector3(HALF * 2, 3, 2), Vector3(0, 1.5, HALF), wall)
-	_box(Vector3(HALF * 2, 3, 2), Vector3(0, 1.5, -HALF), wall)
+	# north wall has a gap: the road out of Larkfield (x = ROAD_X)
+	var gl := ROAD_X - 8.0 + HALF
+	var gr := HALF - (ROAD_X + 8.0)
+	_box(Vector3(gl, 3, 2), Vector3(-HALF + gl / 2.0, 1.5, -HALF), wall)
+	_box(Vector3(gr, 3, 2), Vector3(HALF - gr / 2.0, 1.5, -HALF), wall)
 	_box(Vector3(2, 3, HALF * 2), Vector3(HALF, 1.5, 0), wall)
 	_box(Vector3(2, 3, HALF * 2), Vector3(-HALF, 1.5, 0), wall)
 
@@ -210,7 +215,7 @@ func reset_props() -> void:
 		b.linear_velocity = Vector3.ZERO
 		b.angular_velocity = Vector3.ZERO
 
-func _grid_texture() -> ImageTexture:
+static func _grid_texture() -> ImageTexture:
 	var size := 256
 	var img := Image.create(size, size, true, Image.FORMAT_RGB8)
 	img.fill(Color(0.46, 0.48, 0.5))

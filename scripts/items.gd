@@ -19,7 +19,13 @@ const DATA := {
 	"bottle": {"name": "Glass bottle", "short": "Bottle", "stack": 3, "use": 0.0,
 		"color": Color(0.35, 0.72, 0.52), "about": "Throw it (R1 / G) to make a loud noise somewhere else."},
 	"scrap": {"name": "Scrap metal", "short": "Scrap", "stack": 10, "use": 0.0,
-		"color": Color(0.56, 0.58, 0.62), "about": "Heavy. Worth hauling home for upgrades later."},
+		"color": Color(0.56, 0.58, 0.62), "about": "20 of these (with a battery and 2 wheels) bring a junk wreck back to life."},
+	"battery": {"name": "Car battery", "short": "Battery", "stack": 1, "use": 0.0,
+		"color": Color(0.2, 0.22, 0.26), "about": "Heavy. A junk wreck needs one to run."},
+	"wheel": {"name": "Wheel", "short": "Wheel", "stack": 1, "use": 0.0,
+		"color": Color(0.12, 0.12, 0.13), "about": "A junk wreck needs two."},
+	"radio": {"name": "Hand radio", "short": "Radio", "stack": 1, "use": 0.0,
+		"color": Color(0.75, 0.25, 0.55), "about": "Your mother's voice is on it. Halvern station, where it all started."},
 }
 
 const HUNGER_FOOD := 40.0

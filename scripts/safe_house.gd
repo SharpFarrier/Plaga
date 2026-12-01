@@ -5,7 +5,9 @@ extends Node3D
 ## and a rain barrel outside that collects dirty water every morning.
 ## The door faces east, toward where the Rig is parked.
 
-const CENTER := Vector3(-22, 0, -8)
+const CENTER := Vector3(-22, 0, -8)    # Larkfield's
+## Where this one stands (each city has its own).
+var center := CENTER
 const W := 8.0      # along X
 const D := 6.0      # along Z
 
@@ -15,7 +17,7 @@ var bed: Node3D
 var barrel: Lootable
 
 func _ready() -> void:
-	var c := CENTER
+	var c := center
 	var x0 := c.x - W / 2.0
 	var x1 := c.x + W / 2.0
 	var z0 := c.z - D / 2.0

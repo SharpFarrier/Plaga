@@ -14,9 +14,20 @@ const TABLES := {
 	"body": [1.2, 4, 0, 2, [["food", 3, 1], ["bandage", 3, 1], ["bottle", 3, 1], ["scrap", 3, 2], ["dirty_water", 2, 1]]],
 	"bag": [0.0, 4, 0, 0, []],
 	"barrel": [0.6, 2, 0, 0, []],
+	"raider": [1.2, 4, 1, 3, [["food", 3, 1], ["water", 3, 1], ["bandage", 3, 1], ["scrap", 3, 3], ["fuel", 1, 1], ["bottle", 2, 1]]],
+	"crate": [1.8, 8, 2, 4, [["food", 4, 2], ["water", 4, 2], ["fuel", 3, 1], ["bandage", 3, 2], ["scrap", 3, 4], ["battery", 1, 1]]],
+	"store": [1.4, 8, 2, 4, [["food", 5, 2], ["water", 4, 2], ["dirty_water", 2, 1], ["bandage", 3, 2], ["bottle", 3, 2], ["scrap", 2, 3]]],
+	"depot": [2.2, 10, 4, 6, [["food", 5, 3], ["water", 5, 2], ["fuel", 4, 1], ["bandage", 4, 3], ["battery", 1, 1], ["scrap", 3, 6]]],
+	# fixed contents (no roll)
+	"tyres": [2.0, 2, 0, 0, [], [["wheel", 2]]],
+	"workbench": [1.6, 6, 0, 0, [], [["battery", 1], ["scrap", 4]]],
+	"scrap_heap": [2.4, 4, 0, 0, [], [["scrap", 10]]],
+	"strongbox": [3.0, 2, 0, 0, [], [["radio", 1], ["bandage", 2]]],
 }
 const NAMES := {"cupboard": "cupboard", "fridge": "fridge", "car": "car boot", "shelf": "shelf",
-	"body": "body", "bag": "your dropped pockets", "barrel": "rain barrel"}
+	"body": "body", "bag": "your dropped pockets", "barrel": "rain barrel", "raider": "raider",
+	"crate": "supply crate", "store": "shop shelf", "depot": "depot shelf", "tyres": "tyre pile",
+	"workbench": "workbench", "scrap_heap": "scrap heap", "strongbox": "strongbox"}
 
 @export var kind := "cupboard"
 var inv: Inventory
@@ -32,6 +43,9 @@ func _ready() -> void:
 	if inv == null:
 		inv = Inventory.new(t[1], title())
 		_roll(t)
+		if t.size() > 5:
+			for e in t[5]:
+				inv.add(e[0], e[1])
 		if kind == "barrel":
 			inv.add("dirty_water", 2)
 	if kind == "bag":

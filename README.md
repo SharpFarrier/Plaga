@@ -10,7 +10,11 @@ Survival on foot and behind the wheel in a world emptied by the infected. Solo, 
 | 2.1 | Combat feel (instant swings, hit-stop, shake, sound, reactions, knock-downs and stomps) | done |
 | 3a | Items and storage (pockets, backpack, Rig), searching, hunger, water, dirty water, fuel, death drops your pockets | done |
 | 3b | The day: safe house, boiling water, rain barrel, sleeping, day and night, torch, saving | done |
-| 4 | The Rig at risk (stash, theft, raider camp) | next |
+| 4 | The Rig at risk: raiders drive out for a Rig left alone, take it to their camp; take it back, take their truck, or rebuild the junk wreck | done |
+| 5 | Drop-in split-screen co-op (second controller, Options / Start) and the Outrider | done |
+| 6 | Rafa, the local: AI companion when solo (follows, fights, rides along, teaches the basics) | done |
+| 7 | Marrow Bay: a second city (outskirts, suburbs, downtown, the depot) and travel by road | done |
+| 8 | Winter and the story: countdown, colder shorter days, the wave, the radio, Halvern and three endings | done |
 
 ## Layout
 - `scripts/vehicle.gd` — `RaycastVehicle`: raycast suspension, slip-angle tyres, friction circle, steering assist, traction control, gearbox. Faces -Z.
@@ -30,6 +34,14 @@ Survival on foot and behind the wheel in a world emptied by the infected. Solo, 
 - `scripts/clock.gd` — autoload `Clock`: time of day (16-minute days), night factor, dawn, sleeping.
 - `scripts/safe_house.gd` — `SafeHouse`: the room by the start with a door, stove, bed and rain barrel.
 - `scripts/save_game.gd` — `SaveGame`: saving on sleep, loading at start (`user://save_v1.json`).
+- `scripts/builder.gd` — `Builder`: walls, doors, houses, blocks, searchable spots, spawns, nav mesh (town, camp, Marrow Bay).
+- `scripts/city.gd`, `city_larkfield.gd`, `city_marrow.gd` — the two places, their safe houses, exits and arrivals.
+- `scripts/raiders.gd` — `Raiders`: the camp, its guards, and the raid (truck drives out, theft, escape).
+- `scripts/junk_wreck.gd` — `JunkWreck`: hand over 20 scrap, a battery and two wheels, then rebuild.
+- `scripts/companion.gd` — `Companion`: Rafa.
+- `scripts/player_input.gd` — `PlayerInput`: input for one local player (player 2 reads their own controller).
+- `scripts/story.gd` — `Story`: story beats, Rafa's tips, the wave, the endings.
+- `tests/step4_8_runner.tscn` — steps 4–8 tests: raids and theft, the junk wreck, co-op, Rafa, travel and Marrow Bay, winter, the story.
 - `tests/step3b_runner.tscn` — step 3b tests: clock, night senses, torch, door, stove, barrel, sleeping, save/load, waking after death.
 - `tests/step3_runner.tscn` — step 3a tests: storage rules, using items, hunger/water timing, sickness, fuel, searching, the Rig's boot, death and bags.
 - `tests/capture.tscn` — renders the real scene at scripted moments and saves screenshots.
@@ -49,6 +61,7 @@ Survival on foot and behind the wheel in a world emptied by the infected. Solo, 
 | Inventory | Share / Back or D-pad up | I |
 | Eat / drink / bandage | D-pad left / right / down | 1 / 2 / 3 |
 | Torch | R3 | L |
+| Player 2 joins / leaves | Options / Start on a second controller / hold it | Tuning panel: "Player 2: join on a controller" |
 | Driving | as step 1 (R2/L2, stick, Cross handbrake, Triangle reset, Circle camera) | as step 1 |
 | Tuning panel | Options / Start | Tab / Esc |
 
@@ -58,5 +71,6 @@ godot --headless --path . res://tests/test_runner.tscn --fixed-fps 120
 godot --headless --path . res://tests/step2_runner.tscn --fixed-fps 120
 godot --headless --path . res://tests/step3_runner.tscn --fixed-fps 120
 godot --headless --path . res://tests/step3b_runner.tscn --fixed-fps 120
+godot --headless --path . res://tests/step4_8_runner.tscn --fixed-fps 120
 ```
 On a Mac `godot` is `/Applications/Godot.app/Contents/MacOS/Godot`.

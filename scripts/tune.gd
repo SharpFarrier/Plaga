@@ -52,6 +52,8 @@ const DEFAULTS := {
 	"day_minutes": 16.0,      # real minutes in one full day and night
 	"drain": 1.0,             # hunger/water drain speed (0 = off)
 	"fuel_use": 1.0,          # Rig fuel use multiplier
+	"raid_chance": 1.0,       # raider raid chance multiplier (0 = no raids)
+	"winter_day": 10.0,       # the day winter (and the wave) arrives
 }
 
 ## [key, label, min, max, step] for the tuning panel
@@ -88,6 +90,8 @@ const SLIDERS := [
 	["day_minutes", "Survival: day length (min)", 4.0, 40.0, 1.0],
 	["drain", "Survival: hunger/water drain", 0.0, 4.0, 0.1],
 	["fuel_use", "Survival: Rig fuel use", 0.0, 4.0, 0.1],
+	["raid_chance", "Raiders: raid chance", 0.0, 5.0, 0.1],
+	["winter_day", "Winter arrives on day", 3.0, 40.0, 1.0],
 	["cam_distance", "Camera distance", 3.0, 10.0, 0.1],
 	["cam_height", "Camera height", 0.8, 4.0, 0.05],
 ]

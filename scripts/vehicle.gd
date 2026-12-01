@@ -26,6 +26,22 @@ const LAYER_PROPS := 4      # loose objects: cones, crates, barrels
 
 @export var paint := Color(0.18, 0.43, 0.93)
 @export var player_controlled := true
+## What this vehicle is: "rig" (your truck), "outrider" (light scout, co-op),
+## "raider" (the raiders' truck; yours if you take it), "junk" (a wreck you rebuilt).
+var role := "rig"
+var display_name := "The Rig"
+## Yours (you can drive it, it's saved). Raider trucks become yours when you drive one.
+var owned := true
+## Taken by raiders and parked in their camp.
+var stolen := false
+## Driven by the AI (raiders): the game doesn't write `input` while this is on.
+var ai := false
+## Stable id for saving.
+var uid := ""
+## Handling per vehicle: lighter and punchier for the Outrider.
+var mass_k := 1.0
+var power_k := 1.0
+var open_top := false
 
 ## Driving input, written by the player (Controls) or by tests / AI.
 var input := {"throttle": 0.0, "brake": 0.0, "steer": 0.0, "handbrake": false}
@@ -101,12 +117,14 @@ func _ready() -> void:
 			"contact": Vector3.ZERO, "normal": Vector3.UP,
 			"hub_y": ATTACH_Y - Tune.g("rest_length"),
 		})
+	if storage.title == "The Rig" and display_name != "The Rig":
+		storage.title = display_name
 	apply_mass()
 	Tune.changed.connect(func(k): if k == "mass" or k == "com_height": apply_mass())
 	_build_visuals()
 
 func apply_mass() -> void:
-	var m := Tune.g("mass")
+	var m := Tune.g("mass") * mass_k
 	mass = m
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0, Tune.g("com_height"), -0.05)
@@ -132,6 +150,68 @@ func reset_car(to_spawn := false) -> void:
 	_prev_vel = Vector3.ZERO
 	gear = 1
 	_steer_input = 0.0
+
+## Make this a given kind of vehicle (call before adding to the tree).
+func configure(kind: String) -> void:
+	role = kind
+	match kind:
+		"rig":
+			display_name = "The Rig"
+			paint = Color(0.18, 0.43, 0.93)
+			storage = Inventory.new(24, "The Rig")
+		"outrider":
+			display_name = "The Outrider"
+			paint = Color(0.95, 0.55, 0.15)
+			mass_k = 0.62
+			power_k = 0.82
+			open_top = true
+			storage = Inventory.new(6, "The Outrider")
+		"raider":
+			display_name = "Raider truck"
+			paint = Color(0.42, 0.12, 0.1)
+			owned = false
+			storage = Inventory.new(16, "Raider truck")
+		"junk":
+			display_name = "The rebuilt Rig"
+			paint = Color(0.58, 0.36, 0.22)
+			storage = Inventory.new(24, "The rebuilt Rig")
+			fuel = 3.0
+
+## Big enough to be your Rig (carry the load between cities).
+func is_rig_class() -> bool:
+	return storage.size() >= 12
+
+## Steer toward a point like a careful driver. Returns true when within `stop_at` m.
+## Writes `input`; call every physics tick while `ai` is on.
+var _stuck_t := 0.0
+var _reverse_t := 0.0
+func ai_drive_to(target: Vector3, stop_at := 6.0, max_speed := 15.0, dt := 1.0 / 120.0) -> bool:
+	var to := target - global_position
+	to.y = 0.0
+	var dist := to.length()
+	if dist < stop_at:
+		input = {"throttle": 0.0, "brake": 0.0, "steer": 0.0, "handbrake": true}
+		_stuck_t = 0.0
+		return true
+	var local := global_transform.basis.inverse() * to
+	var ang := atan2(local.x, -local.z)            # + = target to the right
+	var want := clampf(dist * 0.45, 4.0, max_speed) * (1.0 - clampf(absf(ang) / PI, 0.0, 0.6))
+	var v := absf(speed)
+	if _reverse_t > 0.0:
+		_reverse_t -= dt
+		input = {"throttle": 0.0, "brake": 0.8, "steer": -signf(ang), "handbrake": false}
+		return false
+	_stuck_t = _stuck_t + dt if v < 1.0 else 0.0
+	if _stuck_t > 2.5:
+		_stuck_t = 0.0
+		_reverse_t = 1.4
+	input = {
+		"throttle": 0.85 if v < want else 0.0,
+		"brake": 0.6 if v > want + 3.0 else 0.0,
+		"steer": clampf(ang * 2.2, -1.0, 1.0),
+		"handbrake": false,
+	}
+	return false
 
 func is_upside_down() -> bool:
 	return global_transform.basis.y.y < 0.2
@@ -193,7 +273,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		if throttle > 0.0 and v_fwd < -1.0:
 			brake_total += throttle * Tune.g("brake_force")
 			throttle = 0.0
-		var engine_force := minf(Tune.g("max_drive_force"), Tune.g("power_kw") * 1000.0 / maxf(absf(v_fwd), 1.0))
+		var engine_force := minf(Tune.g("max_drive_force") * power_k, Tune.g("power_kw") * power_k * 1000.0 / maxf(absf(v_fwd), 1.0))
 		var shift_cut := 0.25 if _shift_timer > 0.0 else 1.0
 		drive_total = throttle * engine_force * shift_cut
 		brake_total += brake * Tune.g("brake_force")
@@ -391,8 +471,19 @@ func _build_visuals() -> void:
 
 	_box(root, Vector3(1.8, 0.44, 4.3), Vector3(0, 0.12, 0), body_mat)           # lower body
 	_box(root, Vector3(1.78, 0.12, 1.2), Vector3(0, 0.36, -1.45), body_mat, Vector3(-0.12, 0, 0)) # bonnet slope
-	_box(root, Vector3(1.56, 0.44, 2.0), Vector3(0, 0.56, 0.15), glass)          # glasshouse
-	_box(root, Vector3(1.5, 0.06, 1.3), Vector3(0, 0.8, 0.2), body_mat)          # roof
+	if open_top:
+		# roll cage and seats instead of a cabin
+		var cage := StandardMaterial3D.new()
+		cage.albedo_color = Color(0.15, 0.16, 0.17)
+		cage.metallic = 0.6
+		for sx in [-0.7, 0.7]:
+			_box(root, Vector3(0.07, 0.75, 0.07), Vector3(sx, 0.7, 0.55), cage)
+			_box(root, Vector3(0.07, 0.07, 1.4), Vector3(sx, 1.05, -0.1), cage, Vector3(-0.25, 0, 0))
+		_box(root, Vector3(1.47, 0.07, 0.07), Vector3(0, 1.06, 0.55), cage)
+		_box(root, Vector3(1.4, 0.3, 0.5), Vector3(0, 0.48, 0.45), dark)
+	else:
+		_box(root, Vector3(1.56, 0.44, 2.0), Vector3(0, 0.56, 0.15), glass)          # glasshouse
+		_box(root, Vector3(1.5, 0.06, 1.3), Vector3(0, 0.8, 0.2), body_mat)          # roof
 	_box(root, Vector3(1.3, 0.16, 3.6), Vector3(0, -0.14, 0), dark)              # underbody
 	_box(root, Vector3(1.7, 0.14, 0.2), Vector3(0, -0.06, -HZ), dark)            # bumpers
 	_box(root, Vector3(1.7, 0.14, 0.2), Vector3(0, -0.06, HZ), dark)

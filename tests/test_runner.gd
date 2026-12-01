@@ -17,6 +17,8 @@ var _kb := {"thr": 0.0, "steer": 0.0}
 
 func _ready() -> void:
 	Tune.values = Tune.DEFAULTS.duplicate()
+	Companion.enabled = false   # these tests are about you alone
+	Raiders.enabled = false
 	SaveGame.path = "user://test_no_save.json"   # never load a real save in tests
 	SaveGame.erase()   # tests never use saved slider values
 	print("Physics engine: ", ProjectSettings.get_setting("physics/3d/physics_engine"), " · ticks/s ", Engine.physics_ticks_per_second)

@@ -1,51 +1,90 @@
-PLAGA — STEP 3b: THE DAY, THE SAFE HOUSE, SAVING
-================================================
+PLAGA — STEPS 4 TO 8
+====================
 
 WHAT'S NEW
 
-Day and night
-- A full day and night takes 16 real minutes (one game hour = 40 s). A new game
-  starts at 08:00. The clock is in the top bar (it turns red at night).
-- The sun moves, dusk glows orange, and it's dark from about 20:30 to 05:30.
-- The cold wakes the infected. At night they see 35% further, hear 30% further,
-  move 25% faster and wander much more. The town is calm by day and dangerous
-  at night.
-- Torch: R3 or L. You'll want it at night, but it makes you easy to spot
-  (they see you from 60% further).
+Step 4: the Rig at risk
+- Leave the Rig alone (nobody in it or within 40 m) and every game hour there's a
+  chance the raiders come for it: 25% in the open, 5% under the new carport east of
+  the town house, never in the safe house yard.
+- You see them come: their truck drives out of the camp in the far east of Larkfield
+  (red "Raiders" marker), two raiders get out, one breaks into the Rig (2.5 s) and
+  drives it back to the camp. Kill them first, or get in and drive off.
+- Raiders are people, not infected: they see far, swing bats (16 damage), never
+  grab. Same hit zones. Their bodies carry better loot.
+- A stolen Rig waits in the camp with its storage untouched. A marker always shows
+  where your Rig is. Three ways back:
+    1. Raid the camp (three guards) and drive it out.
+    2. Take their truck: kill the thieves and it's left behind. Get in and it's
+       yours (16 slots).
+    3. Rebuild the junk wreck on the road between the start and the town: hand
+       over 20 scrap, a car battery and two wheels (Square / E at the wreck), then
+       hold Square / E. New in town: a tyre pile, a workbench by the garage (the
+       battery) and two scrap heaps.
+- The big truck you last drove is your Rig.
 
-The safe house
-- West of where the Rig is parked, with its door facing the Rig. The infected
-  can't open doors, so with the door shut you're safe inside.
-- Stove: look at it with dirty water on you and press Square / E. Each bottle
-  takes 5 s to boil and becomes clean water. The stove makes some noise.
-- Rain barrel by the door: 2 dirty water, refilled every morning.
-- Bed: from 19:00 you can sleep until 07:00. Sleeping costs some food and
-  water, heals you if you're fed, and the sickness passes. By day you can only
-  rest. Sleeping and resting both SAVE the game. You can't sleep with
-  infected hunting you.
-- When you die, you wake up here.
+Step 5: drop-in co-op
+- A second controller presses Options / Start to join. The screen splits top and
+  bottom, each player with their own view, HUD and inventory. Player 2's controller
+  never moves player 1.
+- The Outrider waits near the safe house: an open-top scout, lighter and quicker
+  than the Rig, 6 slots. Or ride along in the Rig (passenger door).
+- Player 2 holds Options / Start (or unplugs) to leave. Their things are dropped in
+  a bag where they stood.
+- With one controller and you on keyboard: Tab, then "Player 2: join on a controller".
 
-Saving
-- Saves when you sleep or rest. Loads automatically when you start the game.
-- Kept: day and time, your health, hunger, water and sickness, pockets,
-  backpack, where you stand, where the Rig is parked, its fuel and storage,
-  every place you've searched (and what's left), and the bags you dropped.
-- Not kept yet: the infected (the town fills up again) and bodies.
-- Tuning panel (Tab): "New game (deletes the save)".
+Step 6: Rafa, the local
+- Solo, Rafa is with you from the start. Follows you, fights anything that comes
+  for either of you (and finishes what's down), rides along when you drive.
+- Rafa can be knocked down: hold Square / E next to them to help them up.
+- Rafa teaches the basics the first time they matter: crouching, head shots,
+  stomping, eating, drinking, bandages, getting home before dark, fuel, the raiders.
+- When player 2 joins, Rafa goes back to the safe house; when they leave, Rafa returns.
 
-Tests: 25 new, all passing, plus 32 (step 3a), 34 (on foot) and 15 (driving).
+Step 7: Marrow Bay
+- The road north out of Larkfield (through the gap in the north wall, marker "Road
+  to Marrow Bay"). Drive the Rig into the zone with 15 L of fuel: a 3 s countdown,
+  then you're there, 2 hours later. On foot or in the Outrider it's too far.
+- Marrow Bay gets harder as you go north: outskirts (easy), suburbs (watchers on
+  the corners, runners inside), downtown (tall blocks, shops, crowds), and the
+  Northgate Depot (the prize: depot shelves with fuel, food and parts, and the most
+  infected in the city). Its own safe house by the south road.
+- What you leave behind stays: searched places, dropped bags, parked vehicles.
+  Arriving saves the game.
+
+Step 8: winter and the story
+- Winter comes on day 10 (Tune: "Winter arrives on day"). The top bar counts down.
+  The last four days get colder: shorter days, the infected stay more awake, snow.
+- On winter's first day the wave arrives: ten more around you, and every city you
+  enter has half as many again.
+- Story cards: the intro, day 2 (Marrow Bay's radio), arriving in Marrow Bay, the
+  cold, winter.
+- The radio is in the strongbox in the depot warehouse. Finding it opens the road
+  to Halvern (east of the depot). Drive the Rig there to end the prototype: arrive
+  ready (3 food, 3 water) before winter and you'll likely find them, but luck
+  decides: you find them, you find a note, or the snow finds you first.
+
+Saving: version 2 (your old step 3 save won't load; a new game starts). Now also
+saves which city you're in, every vehicle wherever it's parked, the story, Rafa,
+and each city's searched places, bags and junk wreck.
+
+Tests: 52 new, all passing, plus all 106 earlier ones (158 in total).
 
 FILES
-  new       scripts/clock.gd, scripts/safe_house.gd, scripts/save_game.gd,
-            tests/step3b_runner.gd, tests/step3b_runner.tscn
-  replaced  scripts/main.gd, scripts/player.gd, scripts/infected.gd,
-            scripts/hud.gd, scripts/lootable.gd, scripts/controls.gd,
-            scripts/noise_bus.gd, project.godot, tests/test_runner.gd,
-            tests/step2_runner.gd, tests/step3_runner.gd, tests/capture.gd,
-            README.md, APPLY.txt
+  new       scripts/builder.gd, scripts/city.gd, scripts/city_larkfield.gd,
+            scripts/city_marrow.gd, scripts/raiders.gd, scripts/junk_wreck.gd,
+            scripts/companion.gd, scripts/player_input.gd, scripts/story.gd,
+            tests/step4_8_runner.gd, tests/step4_8_runner.tscn
+  replaced  scripts/main.gd, scripts/save_game.gd, scripts/hud.gd,
+            scripts/infected.gd, scripts/vehicle.gd, scripts/player.gd,
+            scripts/town.gd, scripts/arena.gd, scripts/safe_house.gd,
+            scripts/lootable.gd, scripts/items.gd, scripts/corpse.gd,
+            scripts/clock.gd, scripts/controls.gd, scripts/inventory_ui.gd,
+            scripts/noise_bus.gd, scripts/tune.gd, tests/*_runner.gd,
+            tests/capture.gd, README.md, APPLY.txt
 
 APPLY (zip in ~/Downloads, repo at ~/plaga)
-cd ~ && rm -rf /tmp/plaga-step3b && unzip -o ~/Downloads/plaga-step3b.zip -d /tmp/plaga-step3b && rsync -a --delete --exclude .git --exclude .godot /tmp/plaga-step3b/ ~/plaga/ && cd ~/plaga && git add -A && git commit -m "Step 3b: day and night, infected wake in the cold, torch, safe house with stove, bed and rain barrel, sleeping and saving" && git push
+cd ~ && rm -rf /tmp/plaga-steps4-8 && unzip -o ~/Downloads/plaga-steps4-8.zip -d /tmp/plaga-steps4-8 && rsync -a --delete --exclude .git --exclude .godot /tmp/plaga-steps4-8/ ~/plaga/ && cd ~/plaga && git add -A && git commit -m "Steps 4-8: raiders and the Rig at risk, junk wreck, drop-in split-screen co-op and the Outrider, Rafa the companion, Marrow Bay and travel, winter and the story" && git push
 
 RUN THE TESTS (optional)
-cd ~/plaga && G=/Applications/Godot.app/Contents/MacOS/Godot && $G --headless --path . res://tests/test_runner.tscn --fixed-fps 120 && $G --headless --path . res://tests/step2_runner.tscn --fixed-fps 120 && $G --headless --path . res://tests/step3_runner.tscn --fixed-fps 120 && $G --headless --path . res://tests/step3b_runner.tscn --fixed-fps 120
+cd ~/plaga && G=/Applications/Godot.app/Contents/MacOS/Godot && $G --headless --path . res://tests/test_runner.tscn --fixed-fps 120 && $G --headless --path . res://tests/step2_runner.tscn --fixed-fps 120 && $G --headless --path . res://tests/step3_runner.tscn --fixed-fps 120 && $G --headless --path . res://tests/step3b_runner.tscn --fixed-fps 120 && $G --headless --path . res://tests/step4_8_runner.tscn --fixed-fps 120

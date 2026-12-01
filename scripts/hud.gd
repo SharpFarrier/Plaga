@@ -6,10 +6,14 @@ extends CanvasLayer
 ## sound carried), bottles, interaction prompt, a progress bar for searching and using,
 ## markers for bags you dropped, a red flash when hurt, and the death notice.
 ## Driving: also a fuel gauge.
-## Both: info chips, stuck hint, tuning panel (Tab / Options).
+## Both: info chips (day, time, winter countdown), stuck hint, tuning panel (Tab /
+## Options), story cards, and markers: your Rig, raiders on the move, Rafa when down,
+## dropped bags, and the roads out of town.
+## In split screen each player has their own HUD inside their half.
 
 signal reset_props_pressed
 signal new_game_pressed
+signal p2_pressed
 
 var car: RaycastVehicle
 var player: PlayerFP
@@ -17,6 +21,17 @@ var on_foot := true
 var prompt := ""
 var progress := -1.0              # 0..1 shows the progress bar; < 0 hides it
 var progress_label := ""
+var game: Node = null              # the game scene (markers need it)
+var slot_index := 0
+var seat := ""
+var drive_cam: Camera3D = null     # this player's chase camera
+var view_cam: Camera3D = null      # split screen: the camera that draws this half
+var _card_box: PanelContainer
+var _card_title: Label
+var _card_body: Label
+var _card_t := 0.0
+var _winter: Label
+var _slot_chip: Label
 
 var _speed: Label
 var _gear: Label
@@ -80,8 +95,10 @@ func _ready() -> void:
 	chips.position = Vector2(14, 12)
 	chips.add_theme_constant_override("separation", 6)
 	root.add_child(chips)
-	chips.add_child(_chip("PLAGA · Step 3", ACCENT))
+	chips.add_child(_chip("PLAGA · Prototype", ACCENT))
+	_slot_chip = _chip_label(chips, "")
 	_clock = _chip_label(chips, "")
+	_winter = _chip_label(chips, "")
 	_mode = _chip_label(chips, "")
 	_pad = _chip_label(chips, "")
 	_fps = _chip_label(chips, "")
@@ -209,8 +226,23 @@ func _ready() -> void:
 	_bags = Control.new()
 	_bags.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_bags.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_bags.draw.connect(_draw_bags)
-	_foot.add_child(_bags)
+	_bags.draw.connect(_draw_markers)
+	root.add_child(_bags)
+
+	_card_box = _card(Vector2.ZERO)
+	_card_box.anchor_left = 0.5; _card_box.anchor_right = 0.5; _card_box.anchor_top = 0.08; _card_box.anchor_bottom = 0.08
+	_card_box.offset_left = -270; _card_box.offset_right = 270
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 6)
+	_card_box.add_child(cv)
+	_card_title = _label("", 20, INK)
+	cv.add_child(_card_title)
+	_card_body = _label("", 14, INK)
+	_card_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_card_body.custom_minimum_size = Vector2(500, 0)
+	cv.add_child(_card_body)
+	_card_box.visible = false
+	root.add_child(_card_box)
 
 	_hint = _card(Vector2.ZERO)
 	_hint.anchor_left = 0.5; _hint.anchor_right = 0.5; _hint.anchor_top = 0.25; _hint.anchor_bottom = 0.25
@@ -365,6 +397,10 @@ func _build_panel(root: Control) -> void:
 	b_new.text = "New game (deletes the save)"
 	col.add_child(b_new)
 	b_new.pressed.connect(func(): new_game_pressed.emit())
+	var b_p2 := Button.new()
+	b_p2.text = "Player 2: join on a controller"
+	col.add_child(b_p2)
+	b_p2.pressed.connect(func(): p2_pressed.emit())
 
 func panel_open() -> bool:
 	return _panel.visible
@@ -382,23 +418,68 @@ func toast(text: String, seconds := 3.0) -> void:
 	_toast_l.text = text
 	_toast_t = seconds
 
-func _draw_bags() -> void:
-	if player == null or not player.active:
+## A story card: big, near the top, stays for a while.
+func show_card(title: String, body: String, seconds := 14.0) -> void:
+	_card_title.text = title
+	_card_body.text = body
+	_card_t = seconds
+
+func card_visible() -> bool:
+	return _card_t > 0.0
+
+## The camera this HUD's view is drawn with.
+func _cam() -> Camera3D:
+	if view_cam:
+		return view_cam
+	if on_foot or drive_cam == null:
+		return player.cam
+	return drive_cam
+
+func _here() -> Vector3:
+	if not on_foot and car:
+		return car.global_position
+	return player.global_position
+
+func _draw_markers() -> void:
+	if player == null:
 		return
-	var cam := player.cam
-	var font := ThemeDB.fallback_font
+	var cam := _cam()
+	if cam == null or not cam.is_inside_tree():
+		return
+	var here := _here()
 	for b in get_tree().get_nodes_in_group("bag"):
-		var at: Vector3 = b.global_position + Vector3(0, 0.6, 0)
-		if cam.is_position_behind(at):
-			continue
-		var sp := cam.unproject_position(at)
-		var d := player.global_position.distance_to(b.global_position)
-		var col := Color(0.95, 0.5, 0.15)
-		var pts := PackedVector2Array([sp + Vector2(0, -9), sp + Vector2(7, 0), sp + Vector2(0, 9), sp + Vector2(-7, 0)])
-		_bags.draw_colored_polygon(pts, col)
-		_bags.draw_polyline(pts + PackedVector2Array([pts[0]]), Color.WHITE, 1.5)
-		var txt := "Your bag · %d m" % int(d)
-		_bags.draw_string(font, sp + Vector2(-70, -16), txt, HORIZONTAL_ALIGNMENT_CENTER, 140, 12, INK)
+		_marker_at(cam, b.global_position + Vector3(0, 0.6, 0), "Your bag · %d m" % int(here.distance_to(b.global_position)), Color(0.95, 0.5, 0.15))
+	if game == null:
+		return
+	var rig: RaycastVehicle = game.car
+	if rig and is_instance_valid(rig) and rig.is_inside_tree() and (on_foot or car != rig):
+		var d := here.distance_to(rig.global_position)
+		if d > 12.0:
+			var label := ("Rig (stolen) · %d m" if rig.stolen else ("Rig (raiders!) · %d m" if rig.ai else "Rig · %d m")) % int(d)
+			_marker_at(cam, rig.global_position + Vector3(0, 2.2, 0), label, DANGER if (rig.stolen or rig.ai) else ACCENT)
+	var r: Raiders = game.raiders
+	if r and r.phase != "" and is_instance_valid(r.truck):
+		_marker_at(cam, r.truck.global_position + Vector3(0, 4.6, 0), "Raiders · %d m" % int(here.distance_to(r.truck.global_position)), DANGER)
+	var c: Companion = game.companion
+	if c and c.is_down():
+		_marker_at(cam, c.global_position + Vector3(0, 1.0, 0), "Rafa is down · %d m" % int(here.distance_to(c.global_position)), DANGER)
+	if game.city:
+		for e in game.city.exits:
+			if e.flag != "" and not game.story.has(e.flag):
+				continue
+			var d2 := here.distance_to(e.pos)
+			if d2 < 180.0:
+				_marker_at(cam, e.pos + Vector3(0, 3.0, 0), "Road to %s · %d m" % [e.label, int(d2)], Color(0.2, 0.6, 0.4))
+
+func _marker_at(cam: Camera3D, at: Vector3, txt: String, col: Color) -> void:
+	if cam.is_position_behind(at):
+		return
+	var sp := cam.unproject_position(at)
+	var font := ThemeDB.fallback_font
+	var pts := PackedVector2Array([sp + Vector2(0, -9), sp + Vector2(7, 0), sp + Vector2(0, 9), sp + Vector2(-7, 0)])
+	_bags.draw_colored_polygon(pts, col)
+	_bags.draw_polyline(pts + PackedVector2Array([pts[0]]), Color.WHITE, 1.5)
+	_bags.draw_string(font, sp + Vector2(-90, -16), txt, HORIZONTAL_ALIGNMENT_CENTER, 180, 12, INK)
 
 func flash_damage(amount: float) -> void:
 	_flash.color.a = clampf(_flash.color.a + amount / 40.0, 0.0, 0.55)
@@ -409,7 +490,20 @@ func _process(dt: float) -> void:
 	_clock.add_theme_color_override("font_color", DANGER if Clock.night() > 0.5 else MUTED)
 	var pn := Controls.pad_name()
 	_pad.text = ("Controller: " + pn) if pn != "" else "Keyboard + mouse"
-	_mode.text = "On foot" if on_foot else "Driving the Rig"
+	if on_foot:
+		_mode.text = "On foot"
+	elif seat == "passenger":
+		_mode.text = "Riding along"
+	else:
+		_mode.text = "Driving " + (car.display_name.to_lower() if car else "")
+	_slot_chip.get_parent().visible = view_cam != null
+	_slot_chip.text = "Player %d" % (slot_index + 1)
+	var dtw := Clock.days_to_winter()
+	_winter.text = "Winter" if Clock.is_winter() else ("Winter in %d day%s" % [dtw, "" if dtw == 1 else "s"])
+	_winter.add_theme_color_override("font_color", DANGER if dtw <= 3 else MUTED)
+	_card_t -= dt / maxf(Engine.time_scale, 0.0001)
+	_card_box.visible = _card_t > 0.0
+	_bags.queue_redraw()
 	var rdt := dt / maxf(Engine.time_scale, 0.0001)   # HUD runs in real time (hit freezes)
 	_flash.color.a = maxf(0.0, _flash.color.a - rdt * 0.9)
 	_marker = maxf(0.0, _marker - rdt * 3.0)
@@ -447,6 +541,5 @@ func _process(dt: float) -> void:
 		_hunger.value = player.hunger
 		_water.value = player.water
 		_sick.visible = player.sick > 0.0
-		_bags.queue_redraw()
 		_dead.visible = not player.alive
 		_cross.queue_redraw()

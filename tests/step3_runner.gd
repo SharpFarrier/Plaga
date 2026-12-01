@@ -8,6 +8,8 @@ var results: Array = []
 
 func _ready() -> void:
 	Tune.values = Tune.DEFAULTS.duplicate()
+	Companion.enabled = false   # these tests are about you alone
+	Raiders.enabled = false
 	SaveGame.path = "user://test_no_save.json"   # never load a real save in tests
 	SaveGame.erase()
 	await _run_all()

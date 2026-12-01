@@ -26,6 +26,8 @@ var using_pad := false
 var _mouse_delta := Vector2.ZERO
 var _trig_prev := {"r2": false, "l2": false}
 var _trig_edge := {"r2": false, "l2": false}
+## The controller player 2 uses (-1 = nobody). Player 1 never reads it.
+var p2_device := -1
 
 func _ready() -> void:
 	_add_action("reset", [KEY_R], [JOY_BUTTON_Y])
@@ -70,9 +72,28 @@ func _input(event: InputEvent) -> void:
 		_mouse_delta += event.relative
 		using_pad = false
 
+## Player 1's controller: the first connected one that isn't player 2's.
 func pad_id() -> int:
-	var pads := Input.get_connected_joypads()
-	return pads[0] if pads.size() > 0 else -1
+	for id in Input.get_connected_joypads():
+		if id != p2_device:
+			return id
+	return -1
+
+## Co-op: give player 2 a controller. Player 1's actions then only listen to their
+## own controller (or none, if they're on keyboard + mouse).
+func set_p2_device(id: int) -> void:
+	p2_device = id
+	var p1 := pad_id()
+	for action in InputMap.get_actions():
+		if String(action).begins_with("ui_"):
+			continue
+		for e in InputMap.action_get_events(action):
+			if e is InputEventJoypadButton:
+				InputMap.action_erase_event(action, e)
+				var j := InputEventJoypadButton.new()
+				j.button_index = e.button_index
+				j.device = -1 if id < 0 else (p1 if p1 >= 0 else 99)
+				InputMap.action_add_event(action, j)
 
 func pad_name() -> String:
 	var id := pad_id()

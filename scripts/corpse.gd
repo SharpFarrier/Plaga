@@ -28,7 +28,7 @@ func _ready() -> void:
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0, 0.9, 0)
 	var loot := Lootable.new()
-	loot.kind = "body"
+	loot.kind = "raider" if kind == "raider" else "body"
 	loot.position = Vector3(0, 0.9, 0)
 	add_child(loot)
 	var all := get_tree().get_nodes_in_group("corpse")

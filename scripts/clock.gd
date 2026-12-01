@@ -39,13 +39,35 @@ func advance_hours(h: float) -> void:
 		if hour >= 6.0:
 			dawn.emit()
 
-## 0 in full daylight, 1 in the dead of night.
+## 0 in full daylight, 1 in the dead of night. As winter nears the days get shorter
+## (up to 1.5 hours off each end).
 func night() -> float:
-	return night_at(hour)
+	return night_at(hour, cold())
 
-static func night_at(h: float) -> float:
-	var light := smoothstep(5.5, 7.5, h) * (1.0 - smoothstep(18.5, 20.5, h))
+static func night_at(h: float, cold_k := 0.0) -> float:
+	var s := 1.5 * cold_k
+	var light := smoothstep(5.5 + s, 7.5 + s, h) * (1.0 - smoothstep(18.5 - s, 20.5 - s, h))
 	return 1.0 - light
+
+# ---------------------------------------------------------------- winter (step 8)
+## The day winter arrives (Tune "winter_day", 10 by default).
+func winter_day() -> int:
+	return int(Tune.g("winter_day"))
+
+## 0 until four days before winter, then rises to 1 on the day it arrives.
+func cold() -> float:
+	var t := float(day) + hour / 24.0
+	return clampf((t - float(winter_day() - 4)) / 4.0, 0.0, 1.0)
+
+func is_winter() -> bool:
+	return day >= winter_day()
+
+func days_to_winter() -> int:
+	return maxi(0, winter_day() - day)
+
+## How awake the infected are: the night's cold, and in winter they never fully sleep.
+func wake() -> float:
+	return maxf(night(), 0.55 * cold() if is_winter() else 0.3 * cold())
 
 ## The sun's height: 1 at noon, 0 at 06:00 and 18:00, negative at night.
 func sun_height() -> float:
